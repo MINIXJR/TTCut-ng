@@ -2,6 +2,22 @@
 
 All notable changes to TTCut-ng are documented in this file.
 
+## Unreleased
+
+### Added
+- **Cut preview with every audio track.** Each preview clip now carries all
+  audio tracks, and the preview dialog has a track selection next to the clip
+  selection (shown when the project has more than one track). The choice stays
+  while you step through the clips and after moving a cut edge; the burst
+  warning checks the selected track.
+
+### Fixed
+- **Preview: a track that cannot be cut is no longer hidden.** Before, the
+  clip played silently (H.264/H.265, and every rebuilt clip) or the whole
+  preview failed (MPEG-2). Now the clip is made without that track and the
+  dialog names it, adding "playing without audio" when it is the selected
+  track.
+
 ## v0.87.2 (2026-11-21)
 
 **ttcut-demux: no audio dropouts on HD channels, ffmpeg 9.1**

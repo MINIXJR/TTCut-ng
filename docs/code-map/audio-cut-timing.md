@@ -188,8 +188,8 @@ flowchart TD
   seither zusätzlich `size() > 0` vor dem `--sub-file`). Alle vier
   Vorschau-Pfade (`TTCutPreviewTask`-Segmentschleife,
   `TTCutPreviewTask::createH264PreviewClip`, `ttRebuildMpeg2PreviewClip` und
-  `ttRebuildSmartCutPreviewClip` — die beiden Neubauten über `rebuildClipSubtitle`
-  in `data/ttpreviewclip.cpp`) rufen `cutSubtitleTracks` nur mit
+  `ttRebuildSmartCutPreviewClip` — seit 2026-11-28 alle über den gemeinsamen
+  Schluss `ttFinishPreviewClip` in `data/ttpreviewclip.cpp`) rufen `cutSubtitleTracks` nur mit
   Track-Index `{0}` auf — die Vorschau schneidet immer nur die erste
   Untertitelspur, unabhängig vom Codec. Der MPEG-2- und der H.26x-Endschnitt
   (`onDoCut`, `TTH26xCutTask::runCut`) rufen dagegen die All-Tracks-Überladung

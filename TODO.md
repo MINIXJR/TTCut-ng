@@ -35,54 +35,29 @@ _None._
   an denen sie versagt (Aufnahme, Sender, Bildnummer; erwartet vs.
   gefunden: zu früh, zu spät, gar nicht), und dort messen, bevor etwas
   geändert wird.
-- **Mehrere Tonspuren: Vorschau, „Aktueller Frame“, Burst-Prüfung**
-  (Anwender, 2026-11-09; vorbereitet, nicht begonnen). Anlass: Aufnahmen
+- **Mehrere Tonspuren: „Aktueller Frame“, Burst-Prüfung**
+  (Anwender, 2026-11-09). Der Teil Vorschau ist erledigt (2026-11-28,
+  Zweig `feature/preview-multitrack-audio`, `docs/completed-work.md`). Anlass: Aufnahmen
   mit deutscher und englischer Spur — heute ist überall nur die Spur mit
-  Index 0 hörbar bzw. geprüft. Index 0 ist die oberste Zeile der Tonliste
+  Index 0 hörbar bzw. geprüft (außer in der Vorschau). Index 0 ist die oberste Zeile der Tonliste
   (einmal beim Laden sortiert, danach tauschen die Auf/Ab-Knöpfe in
   derselben Liste, `TTAudioList::swap`; gelesen, nicht in der Oberfläche
-  ausprobiert). Drei Teile, Reihenfolge noch offen; Burst und Vorschau
-  berühren sich an der Burst-Zeile des Dialogs und gehören zusammen
-  entworfen.
-  - **Vorschau** (vom Anwender bestätigt): jeder Clip enthält alle
-    Tonspuren in der Reihenfolge der Tonliste; Auswahl im Dialog, Vorgabe
-    die oberste Spur. Eine Spur, die sich nicht schneiden lässt, fehlt im
-    Clip, und der Dialog zeigt einen sichtbaren Hinweis. Die Versatz-Spalte
-    der Schnittliste bleibt bei der ersten Spur. Annahme, nicht bestätigt:
-    die gewählte Spur bleibt beim Clipwechsel und nach „Schnitt
-    verschieben“ erhalten. Heute fest Index 0 an vier Stellen (Clip-Bau
-    doppelt, siehe P3): `TTCutPreviewTask::operation` (MPEG-2,
-    `data/ttcutpreviewtask.cpp:307`), `createH264PreviewClip` (`:562`),
-    `ttRebuildMpeg2PreviewClip` und `ttRebuildSmartCutPreviewClip`
-    (`data/ttpreviewclip.cpp:266`, `:359`); dazu Aufräumen
-    (`data/ttcutpreviewtask.cpp:707`), `ttResolvePreviewSource`
-    (`data/ttpreviewclip.cpp:71`) und
-    `TTCutPreview::applyOutputChannels` (`gui/ttcutpreview.cpp:846`).
-    `cutAudioTracks` und `TTMkvMergeProvider::mux` nehmen schon Listen.
-    Fallen: `TTMpvWrapper::load()` setzt vor jeder Datei `aid=auto`
-    (`setSpeed(1.0)`), die Spurwahl muss nach jedem Laden neu gesetzt
-    werden, ebenso die Kanal-Festlegung (5.1 nur bei AC3); fehlt eine Spur
-    im Clip, verschiebt sich die Nummerierung — die Auswahl darf nicht nach
-    Position zählen.
-  - **Fehlgeschlagener Tonschnitt in der Vorschau wird verschwiegen**
-    (Lesebefund 2026-11-09, nicht nachgestellt; Anwender: „hört sich nach
-    einem Bug an“). MPEG-2 beim Aufbau bricht mit Meldung ab
-    (`0bd07c93`); H.26x beim Aufbau schreibt nur eine Warnung ins Log
-    (`data/ttcutpreviewtask.cpp:596`), beide Neubauten reagieren gar
-    nicht — der Clip läuft jeweils ohne Ton, als wäre nichts. Wird mit dem
-    Hinweis oben behoben. Vorher nachstellen (wie Gate-Fall
-    `previewcut_noread`, aber mit unlesbarer Tondatei).
+  ausprobiert). Offene Teile unten; die Burst-Zeile der Vorschau folgt schon
+  der dort gewählten Spur (Anwender-Entscheid 2026-11-28).
   - **„Aktueller Frame“** (Anwender: „würde auch Sinn machen“): dieselbe
     Spurwahl bei der Wiedergabe. H.26x: das Abspiel-MKV
     (`TTPlaybackMuxTask`) enthält nur die erste Spur, und der
     Fingerabdruck des Zwischenspeichers kennt nur deren Pfad
-    (`playback.md`); MPEG-2 spielt die Tondatei direkt. Dieselbe
-    `aid=auto`-Falle.
-  - **Burst-Prüfung: welche Spur** (Anwender). Heute prüfen alle drei
-    Anzeigen nur Index 0 über `detectCutInBurst`/`detectCutOutBurst`
-    (`data/ttavdata.cpp:2910`, `:3391`): Spalte 5 der Schnittliste
-    (`TTCutTreeView::burstHint`), die Burst-Zeile der Vorschau und der
-    Warndialog vor dem Schnitt (`data/ttavdata.cpp:1673`). Offen: alle
+    (`playback.md`); MPEG-2 spielt die Tondatei direkt. Falle:
+    `TTMpvWrapper::load()` setzt vor jeder Datei die Eigenschaften für
+    1× (`setSpeed(1.0)`) samt `aid`; der Wrapper trägt dafür seit
+    2026-11-28 die gewählte Spur mit (`setAudioTrack`, `playback.md`).
+  - **Burst-Prüfung: welche Spur** (Anwender). `detectCutInBurst`/
+    `detectCutOutBurst` (`data/ttavdata.cpp`) nehmen seit 2026-11-28 eine
+    Spurnummer (Vorgabe 0); die Burst-Zeile der Vorschau übergibt die dort
+    gewählte Spur. Spalte 5 der Schnittliste (`TTCutTreeView::burstHint`)
+    und der Warndialog vor dem Schnitt (`confirmCutWarnings`) prüfen
+    weiter nur Index 0. Offen: alle
     Spuren prüfen oder nur die gewählte, und was die drei Anzeigen dann
     zeigen.
   - **Burst-Ausreißer mitmachen** (Anwender, 2026-11-09): die kurzen
@@ -92,6 +67,14 @@ _None._
     (≈ 12 dB); Idee des Anwenders: Kontrast zu den Nachbarn davor und
     danach statt Median des Fensters. Vor dem Entwurf messen: trifft das
     Kriterium die beiden Fälle, und wie viele Fehlalarme bringt es.
+  - **Burst-Prüfzeit ohne Ton-Versatz** (Lesebefund 2026-11-28, nicht
+    gemessen; Anwender: eigener Eintrag). `detectCutInBurst` /
+    `detectCutOutBurst` (`data/ttavdata.cpp`) prüfen die Quell-Tondatei an
+    der Bildkante, ohne den wirksamen Versatz der Spur (Delay + `.info`-
+    Startversatz); der Schnitt wendet ihn an. Bei großem Versatz prüft der
+    Detektor damit eine andere Stelle als die, die im Schnitt am Rand liegt.
+    Betrifft alle drei Anzeigen und jede Spur. Vor einer Änderung messen:
+    Burst an bekannter Stelle, Versatz 0 gegen einige hundert ms.
 - **Prüfen: markad (Standalone-Programm) als eine Art Plugin einbinden**
   (Anwender, 2026-11-09; nichts untersucht). Heute liest TTCut-ng nur
   Ergebnisse von markad: die VDR-`marks`-Datei (über `ttcut-demux`) und
@@ -391,10 +374,11 @@ _None._
 
 - **Weitere geteilte Temp-Namen** (2026-08-12, offen, niedrige Priorität)
   - Dieselbe Bauform steht noch an zwei Stellen: `data/ttpreviewclip.cpp` und
-    `data/ttcutpreviewtask.cpp` — beide schreiben `preview_audio_temp.<ext>`
-    und `preview_video_temp.<ext>` (der Neubau lag bis 2026-09-21 in
-    `gui/ttcutpreview.cpp`). Zwei gleichzeitig offene Fenster benutzen
-    dieselben Namen. (Die dritte Stelle, das
+    `data/ttcutpreviewtask.cpp` — beide schreiben `preview_video_temp.<ext>`
+    (der Neubau lag bis 2026-09-21 in `gui/ttcutpreview.cpp`; der feste Name
+    `preview_audio_temp.<ext>` ist seit 2026-11-28 weg, die Tondateien heißen
+    je Clip und Spur `preview_NNN_aK.<ext>`). Zwei gleichzeitig offene
+    Fenster benutzen dieselben Namen. (Die dritte Stelle, das
     Wiedergabe-MKV in `gui/ttcurrentframe.cpp`, trägt seit 2026-09-11 einen
     Namen je Mux — Pflicht für den asynchronen Abbruchpfad, siehe
     `docs/completed-work.md`.)
@@ -828,7 +812,11 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
     Pipe-Record-Parsing, die vier Warnungsblöcke, `parseWarningsSection`;
     dazu die `ttencodernames`-Klone und der gemeinsame Zeitformatierer.
   - **P3 Vorschau-Pipeline** — gemeinsames Gerüst von `TTCutPreviewTask` und
-    `ttRebuild*PreviewClip` (Audio-Schnitt, Fehler-Logging),
+    `ttRebuild*PreviewClip`. Ton, Untertitel und Mux sind seit 2026-11-28 ein
+    gemeinsamer Schluss (`ttFinishPreviewClip`, `data/ttpreviewclip.cpp`);
+    offen sind nur noch die vier Videopfade (MPEG-2-Task verschachtelt,
+    H.26x-Task mit geteilter Engine, beide Neubauten synchron: Fehler-
+    Behandlung, Aufräumen der Video-Zwischendatei, Abbruch) sowie
     `createH264PreviewClip` und `TTCutPreviewTask::operation` (Größe,
     Komplexität). Vorher Karte (Kandidat 3 der Kartenliste), dazu die
     geteilten Temp-Namen unten.

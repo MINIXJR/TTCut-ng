@@ -18,6 +18,54 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Schnitt-Vorschau
 
+- **Vorschau mit allen Tonspuren; fehlgeschlagener Tonschnitt nicht mehr
+  verschwiegen** → **DONE (2026-11-28, Zweig
+  `feature/preview-multitrack-audio`)**. Aus TODO „Mehrere Tonspuren“, Teile
+  „Vorschau“ (Anwender 2026-11-09) und „Fehlgeschlagener Tonschnitt in der
+  Vorschau wird verschwiegen“ (Lesebefund 2026-11-09). Vorher spielte jeder
+  Clip nur Spur 0; die vier Clip-Erzeuger schnitten nur sie.
+  - Nachgestellt 2026-11-28 vor dem Code (Tondatei nach dem Öffnen
+    unlesbar; Fall `audionoread` in `test_previewcut_abort`,
+    `PREVIEW_CLIP_AUDIO_NOREAD=1` in `test_preview_clip`):
+
+    | Erzeuger | H.264 | MPEG-2 |
+    |---|---|---|
+    | Task | Vorschau fertig, beide Clips nur Bild, keine Meldung; Log „Preview audio cut failed“ | ganze Vorschau scheitert, Meldung „The audio track for preview clip 1 could not be cut.“ |
+    | Neubau | gibt `true`, Clip mit 0 Tonpaketen | gibt `true`, Clip mit 0 Tonpaketen |
+
+  - Lösung (Anwender-Entscheide 2026-11-28: gemeinsamer Schluss statt ganzer
+    Zusammenlegung; Burst-Zeile folgt der Wahl; gewählte Spur fehlt → ohne
+    Ton + Hinweis, kein Ersatz): Ton, Untertitel 0 und Mux aller vier
+    Erzeuger in `ttFinishPreviewClip` (`data/ttpreviewclip.cpp`), alle Spuren
+    über ein `cutAudioTracks`; eine gescheiterte Spur fehlt im Clip und steht
+    in `TTPreviewClipResult::failedTracks`, der Clip entsteht trotzdem
+    (MPEG-2-Verhaltensänderung: kein Abbruch der ganzen Vorschau mehr).
+    Tondateien je Clip und Spur `preview_NNN_aK.<ext>` (vorher teilten sich
+    zwei gleiche Codecs bei MPEG-2 einen Namen). Dialog: Spurwahl
+    `cbAudioTrack` (bei einer Spur versteckt), Hinweiszeile
+    `lblMissingTrack`; mpv-Spur = Position in der Spurliste des Clips + 1
+    (`ttPreviewMpvAudioId`), `TTMpvWrapper::setAudioTrack` hält die Wahl
+    über `load()` (dessen `setSpeed(1.0)` setzte `aid=auto`). Burst-Wrapper
+    mit Spurparameter (Vorgabe 0; Spalte 5 und Warndialog unverändert).
+  - Gemessen: per-Datei-`--aid=2` gewinnt gegen das zur Laufzeit gesetzte
+    `aid=auto` (Gate `mpv_loadfile_args` Teil 3, Zwei-Ton-MKV aus lavfi).
+    Bauzeit der Vorschau (Tux H.264 1080p50, 3 Schnitte à 500 Bilder,
+    25 s Vorschau, Last ≈ 1 von 32 CPUs, je 3 Läufe,
+    `test_preview_audio_tracks buildtime`): 1 Spur 3,64/3,73/3,78 s,
+    2 Spuren 3,66/3,55/3,87 s, 3 Spuren 3,69/3,47/3,72 s — kein Unterschied
+    über der Streuung von ≈ 0,3 s; der Tonschnitt ist neben dem Smart Cut
+    klein.
+  - Gates: `preview_clip` (Fälle `…_twotrack_h264/_mpeg2`: zwei Spuren je
+    Clip, Task gegen Neubau je Spur exakt; `…_noaudio_*`: unlesbare Spur →
+    `ok`, Spur in `failedTracks`), `previewcut_abort` (Fälle
+    `previewcut_audionoread(_mpeg2)` jetzt mit Prüfungen; die Abbruchfälle
+    prüfen Reste aller Spuren), `mpv_speed`, `mpv_loadfile_args`,
+    `preview_audio_tracks` (Fälle `…_burst`, `…_dialog`, `…_dialogburst`).
+  - Nicht Teil davon: „Aktueller Frame“ und Spalte 5/Warndialog bleiben bei
+    Spur 0 (TODO); der Burst prüft ohne den Versatz der Spur (TODO
+    „Burst-Prüfzeit ohne Ton-Versatz“); die Videopfade bleiben getrennt
+    (TODO P3).
+
 - **Vorschau-Fenster ragten über den Schnitt hinaus** → **DONE (2026-09-25,
   Zweig `fix/preview-window-in-cut`)**. Gefunden beim Sichttest des Users
   (Auswahlliste: jede Naht „00:00:00 - 00:00:11“ bei 12 s Testbild).
