@@ -155,22 +155,22 @@ Schnitte und Tonpositionen sind falsch, wenn die echte Bildrate abweicht. Die Au
         <translation>Thread-Pool wird beendet</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1629"/>
+        <location filename="../data/ttavdata.cpp" line="1634"/>
         <source>Preview cancelled</source>
         <translation>Vorschau abgebrochen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1631"/>
+        <location filename="../data/ttavdata.cpp" line="1636"/>
         <source>Preview not possible</source>
         <translation>Vorschau nicht möglich</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1674"/>
+        <location filename="../data/ttavdata.cpp" line="1679"/>
         <source>Cut %1: audio burst at the end (%2 dB)</source>
         <translation>Schnitt %1: Audio-Burst am Ende (%2 dB)</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1677"/>
+        <location filename="../data/ttavdata.cpp" line="1682"/>
         <source>Cut %1: audio burst at the start (%2 dB)</source>
         <translation>Schnitt %1: Audio-Burst am Anfang (%2 dB)</translation>
     </message>
@@ -195,36 +195,36 @@ Vorschau nutzen um zu prüfen ob Shift nötig ist.</translation>
         <translation type="vanished">Audio-Burst Warnung</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1718"/>
+        <location filename="../data/ttavdata.cpp" line="1723"/>
         <source>Cut anyway</source>
         <translation>Trotzdem schneiden</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1719"/>
+        <location filename="../data/ttavdata.cpp" line="1724"/>
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1859"/>
-        <location filename="../data/ttavdata.cpp" line="1871"/>
-        <location filename="../data/ttavdata.cpp" line="2015"/>
-        <location filename="../data/ttavdata.cpp" line="2519"/>
-        <location filename="../data/ttavdata.cpp" line="2717"/>
+        <location filename="../data/ttavdata.cpp" line="1864"/>
+        <location filename="../data/ttavdata.cpp" line="1876"/>
+        <location filename="../data/ttavdata.cpp" line="2020"/>
+        <location filename="../data/ttavdata.cpp" line="2524"/>
+        <location filename="../data/ttavdata.cpp" line="2722"/>
         <source>Cut cancelled</source>
         <translation>Schnitt abgebrochen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1906"/>
+        <location filename="../data/ttavdata.cpp" line="1911"/>
         <source>Initializing MPEG-2 cut...</source>
         <translation>Initialisiere MPEG-2-Schnitt...</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1906"/>
+        <location filename="../data/ttavdata.cpp" line="1911"/>
         <source>Cutting MPEG-2 video...</source>
         <translation>Schneide MPEG-2-Video...</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2236"/>
+        <location filename="../data/ttavdata.cpp" line="2241"/>
         <source>Cut result discarded</source>
         <translation>Schnittergebnis verworfen</translation>
     </message>
@@ -233,34 +233,34 @@ Vorschau nutzen um zu prüfen ob Shift nötig ist.</translation>
         <translation type="vanished">der Reparaturbereich %1-%2 überschneidet eine Schnittgrenze – Reparaturbereich oder Schnittpunkte anpassen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3243"/>
+        <location filename="../data/ttavdata.cpp" line="3248"/>
         <source>Audio track %1: %2</source>
         <translation>Tonspur %1: %2</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3267"/>
+        <location filename="../data/ttavdata.cpp" line="3272"/>
         <source>Audio track %1: the audio cut itself failed (see the log for the libav error)</source>
         <translation>Tonspur %1: der Tonschnitt selbst ist fehlgeschlagen (libav-Fehler siehe Log)</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3275"/>
+        <location filename="../data/ttavdata.cpp" line="3280"/>
         <source>Audio track %1: repairs applied: %2 (frames replaced: %3)</source>
         <translation>Tonspur %1: angewendete Reparaturen: %2 (ersetzte Frames: %3)</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3279"/>
+        <location filename="../data/ttavdata.cpp" line="3284"/>
         <source>, outside the cut: %1</source>
         <translation>, außerhalb des Schnitts: %1</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3283"/>
+        <location filename="../data/ttavdata.cpp" line="3288"/>
         <source>, disabled: %1</source>
         <translation>, deaktiviert: %1</translation>
     </message>
     <message>
         <location filename="../data/ttabortabletask.cpp" line="79"/>
-        <location filename="../data/ttavdata.cpp" line="1966"/>
-        <location filename="../data/ttavdata.cpp" line="1973"/>
+        <location filename="../data/ttavdata.cpp" line="1971"/>
+        <location filename="../data/ttavdata.cpp" line="1978"/>
         <location filename="../data/tth26xcuttask.cpp" line="268"/>
         <source>Cutting audio track %1 of %2...</source>
         <translation>Schneide Audiospur %1 von %2...</translation>
@@ -276,13 +276,13 @@ Vorschau nutzen um zu prüfen ob Shift nötig ist.</translation>
         <translation>Schneiden fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2579"/>
+        <location filename="../data/ttavdata.cpp" line="2584"/>
         <location filename="../data/tth26xcuttask.cpp" line="396"/>
         <source>Muxing failed: %1</source>
         <translation>Multiplexen fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2578"/>
+        <location filename="../data/ttavdata.cpp" line="2583"/>
         <source>MKV muxing failed</source>
         <translation>MKV-Multiplexen fehlgeschlagen</translation>
     </message>
@@ -291,27 +291,27 @@ Vorschau nutzen um zu prüfen ob Shift nötig ist.</translation>
         <translation type="vanished">Nur %1 von %2 Tonspur(en) konnten geschnitten werden – die fertigen Spuren wurden behalten, der Grund steht im Protokoll</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2335"/>
+        <location filename="../data/ttavdata.cpp" line="2340"/>
         <source>The cut finished but its cut list is empty - cannot mux without knowing what was cut.</source>
         <translation>Der Schnitt ist fertig, aber seine Schnittliste ist leer – ohne zu wissen, was geschnitten wurde, kann nicht gemuxt werden.</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2548"/>
+        <location filename="../data/ttavdata.cpp" line="2553"/>
         <source>Muxing failed: the mux task was gone</source>
         <translation>Multiplexen fehlgeschlagen: die Mux-Aufgabe war nicht mehr vorhanden</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2639"/>
+        <location filename="../data/ttavdata.cpp" line="2644"/>
         <source>Cut complete</source>
         <translation>Schnitt abgeschlossen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2719"/>
+        <location filename="../data/ttavdata.cpp" line="2724"/>
         <source>Cut failed</source>
         <translation>Schnitt fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2720"/>
+        <location filename="../data/ttavdata.cpp" line="2725"/>
         <source>The cut could not be completed:
 
 %1</source>
@@ -320,7 +320,7 @@ Vorschau nutzen um zu prüfen ob Shift nötig ist.</translation>
 %1</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3150"/>
+        <location filename="../data/ttavdata.cpp" line="3155"/>
         <source>deleting existing audio cut file: %1</source>
         <translation>Lösche vorhandene Audio-Schnittdatei: %1</translation>
     </message>
@@ -367,17 +367,17 @@ Empfehlung: die Aufnahme mit dem aktuellen ttcut-demux neu demuxen — es findet
 %2</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1684"/>
+        <location filename="../data/ttavdata.cpp" line="1689"/>
         <source>Cut %1: starts in %2, the cut is %3 from frame %4</source>
         <translation>Schnitt %1: beginnt in %2, der Schnitt ist ab Frame %4 %3</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1689"/>
+        <location filename="../data/ttavdata.cpp" line="1694"/>
         <source>Cut %1: ends in %2, the cut is %3 up to frame %4</source>
         <translation>Schnitt %1: endet in %2, der Schnitt ist bis Frame %4 %3</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1713"/>
+        <location filename="../data/ttavdata.cpp" line="1718"/>
         <source>Please check these cut boundaries:
 
 </source>
@@ -386,7 +386,7 @@ Empfehlung: die Aufnahme mit dem aktuellen ttcut-demux neu demuxen — es findet
 </translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1715"/>
+        <location filename="../data/ttavdata.cpp" line="1720"/>
         <source>
 
 Use the preview to move a cut point if needed.</source>
@@ -395,27 +395,27 @@ Use the preview to move a cut point if needed.</source>
 In der Vorschau lässt sich ein Schnittpunkt bei Bedarf verschieben.</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1716"/>
+        <location filename="../data/ttavdata.cpp" line="1721"/>
         <source>Cut Warnings</source>
         <translation>Schnitt-Warnungen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1732"/>
+        <location filename="../data/ttavdata.cpp" line="1737"/>
         <source>frame at an unknown position</source>
         <translation>Frame an unbekannter Position</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1737"/>
+        <location filename="../data/ttavdata.cpp" line="1742"/>
         <source>source frame %1 (%2)</source>
         <translation>Quell-Frame %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1739"/>
+        <location filename="../data/ttavdata.cpp" line="1744"/>
         <source>source frame %1</source>
         <translation>Quell-Frame %1</translation>
     </message>
     <message numerus="yes">
-        <location filename="../data/ttavdata.cpp" line="1753"/>
+        <location filename="../data/ttavdata.cpp" line="1758"/>
         <source>%n re-encoded frame(s) could not be adjusted to the source stream and may show artefacts:</source>
         <translation>
             <numerusform>%n neu kodierter Frame konnte nicht an den Quellstrom angepasst werden und kann Bildfehler zeigen:</numerusform>
@@ -423,12 +423,12 @@ In der Vorschau lässt sich ein Schnittpunkt bei Bedarf verschieben.</translatio
         </translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1759"/>
+        <location filename="../data/ttavdata.cpp" line="1764"/>
         <source>... and %1 more</source>
         <translation>... und %1 weitere</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1763"/>
+        <location filename="../data/ttavdata.cpp" line="1768"/>
         <source>
 
 The log file lists them as &quot;SPS unification: re-encoded frame not adjusted&quot;:
@@ -439,49 +439,49 @@ In der Logdatei stehen sie als „SPS unification: re-encoded frame not adjusted
 %1</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1766"/>
+        <location filename="../data/ttavdata.cpp" line="1771"/>
         <source>Re-encoded Frames Not Adjusted</source>
         <translation>Neu kodierte Frames nicht angepasst</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1768"/>
+        <location filename="../data/ttavdata.cpp" line="1773"/>
         <source>Keep result</source>
         <translation>Ergebnis behalten</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1769"/>
+        <location filename="../data/ttavdata.cpp" line="1774"/>
         <source>Discard</source>
         <translation>Verwerfen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="1770"/>
+        <location filename="../data/ttavdata.cpp" line="1775"/>
         <source>Copy to clipboard</source>
         <translation>In die Zwischenablage kopieren</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2036"/>
+        <location filename="../data/ttavdata.cpp" line="2041"/>
         <location filename="../data/tth26xcuttask.cpp" line="291"/>
         <source>Only %1 of %2 audio track(s) could be cut - the finished streams were kept.</source>
         <translation>Nur %1 von %2 Tonspur(en) konnten geschnitten werden – die fertigen Ströme wurden behalten.</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2041"/>
+        <location filename="../data/ttavdata.cpp" line="2046"/>
         <location filename="../data/tth26xcuttask.cpp" line="296"/>
         <source>See the log for the reason.</source>
         <translation>Den Grund finden Sie im Log.</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2143"/>
+        <location filename="../data/ttavdata.cpp" line="2148"/>
         <source>Initializing H.264/H.265 cut...</source>
         <translation>H.264/H.265-Schnitt wird initialisiert...</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2143"/>
+        <location filename="../data/ttavdata.cpp" line="2148"/>
         <source>Cutting H.264/H.265 video...</source>
         <translation>Schneide H.264/H.265 Video...</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="3216"/>
+        <location filename="../data/ttavdata.cpp" line="3221"/>
         <source>the repair range %1-%2 reaches into cut segments with different channel layouts - adjust the repair range or the cut points</source>
         <translation>der Reparaturbereich %1-%2 reicht in Schnittsegmente mit unterschiedlicher Kanalbelegung – Reparaturbereich oder Schnittpunkte anpassen</translation>
     </message>
@@ -496,7 +496,7 @@ In der Logdatei stehen sie als „SPS unification: re-encoded frame not adjusted
         <translation>Schneide Video (Smart Cut)...</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2042"/>
+        <location filename="../data/ttavdata.cpp" line="2047"/>
         <location filename="../data/tth26xcuttask.cpp" line="192"/>
         <location filename="../data/tth26xcuttask.cpp" line="297"/>
         <source>Cutting failed</source>
@@ -518,12 +518,12 @@ In der Logdatei stehen sie als „SPS unification: re-encoded frame not adjusted
         <translation>H.264/H.265 Schnitt abgeschlossen</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2778"/>
+        <location filename="../data/ttavdata.cpp" line="2783"/>
         <source>Initializing audio cut...</source>
         <translation>Audio-Schnitt initialisieren...</translation>
     </message>
     <message>
-        <location filename="../data/ttavdata.cpp" line="2784"/>
+        <location filename="../data/ttavdata.cpp" line="2789"/>
         <source>Cutting audio tracks...</source>
         <translation>Audiospuren werden geschnitten...</translation>
     </message>
@@ -1988,7 +1988,7 @@ Dies kann zu A/V-Synchronisationsproblemen führen.</translation>
         <translation>Streampunkt-Analyse abgeschlossen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1731"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1732"/>
         <location filename="../gui/ttcutmainwindow_headless.cpp" line="459"/>
         <source>
 
@@ -2000,12 +2000,12 @@ Quelle:  %1
 Ergebnis:  %2  (%3 entfernt)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1740"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1741"/>
         <source>Cutting Failed</source>
         <translation>Schneiden fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1741"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1742"/>
         <source>The cut did not complete.
 
 %1</source>
@@ -2014,12 +2014,12 @@ Ergebnis:  %2  (%3 entfernt)</translation>
 %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2606"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2607"/>
         <source>Loading logo profile (%1/%2 frames)...</source>
         <translation>Lade Logo-Profil (%1/%2 Frames)...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2620"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2621"/>
         <source>Logo profile loaded: %1</source>
         <translation>Logo-Profil geladen: %1</translation>
     </message>
@@ -2039,53 +2039,53 @@ Dieser MPEG-2-Stream hat defekte GOPs, die A/V-Synchronisationsprobleme verursac
 Empfehlung: die Aufnahme mit dem aktuellen ttcut-demux neu demuxen — es findet und repariert solche Lücken.</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2262"/>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2270"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2263"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2271"/>
         <source>Cancelled</source>
         <translation>Abgebrochen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2264"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2265"/>
         <source>Finished after %1</source>
         <translation>Fertig nach %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2311"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2312"/>
         <source>calculating...</source>
         <translation>wird berechnet...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2316"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2317"/>
         <source>almost done</source>
         <translation>gleich fertig</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2328"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2329"/>
         <source>about %1</source>
         <translation>etwa %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2342"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2343"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2343"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2344"/>
         <source>Audio</source>
         <translation>Audio</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2344"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2345"/>
         <source>Muxing</source>
         <translation>Multiplexen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2461"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2462"/>
         <source>Searching... %1 frames checked</source>
         <translation>Suche... %1 Frames geprüft</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2431"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2432"/>
         <source>Searching black frame from frame %1...</source>
         <translation>Suche Schwarzbild ab Frame %1...</translation>
     </message>
@@ -2271,87 +2271,87 @@ Marker und Reparaturen löschen?</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2506"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2507"/>
         <source>Black frame search aborted</source>
         <translation>Schwarzbild-Suche abgebrochen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2506"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2507"/>
         <source>No black frame found</source>
         <translation>Kein Schwarzbild gefunden</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2528"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2529"/>
         <source>Searching scene change from frame %1...</source>
         <translation>Suche Szenenwechsel ab Frame %1...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2539"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2540"/>
         <source>Scene change search aborted</source>
         <translation>Szenenwechsel-Suche abgebrochen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2539"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2540"/>
         <source>No scene change found</source>
         <translation>Kein Szenenwechsel gefunden</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2549"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2550"/>
         <source>Select the logo area in the video frame...</source>
         <translation>Logo-Bereich im Videobild auswählen...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2563"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2564"/>
         <source>Load logo file</source>
         <translation>Logo-Datei laden</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2611"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2612"/>
         <source>Loading logo profile...</source>
         <translation>Lade Logo-Profil...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2624"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2625"/>
         <source>Logo profile could not be loaded: %1</source>
         <translation>Logo-Profil konnte nicht geladen werden: %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2642"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2643"/>
         <source>Logo profile removed</source>
         <translation>Logo-Profil entfernt</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2653"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2654"/>
         <source>Logo file not found: %1</source>
         <translation>Logo-Datei nicht gefunden: %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2686"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2687"/>
         <source>Creating logo profile (%1/%2 frames)</source>
         <translation>Erstelle Logo-Profil (%1/%2 Frames)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2717"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2718"/>
         <source>Logo profile created (%1 frames)</source>
         <translation>Logo-Profil erstellt (%1 Frames)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2722"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2723"/>
         <source>Logo profile could not be created</source>
         <translation>Logo-Profil konnte nicht erstellt werden</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2746"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2747"/>
         <source>Searching logo change from frame %1...</source>
         <translation>Suche Logo-Wechsel ab Frame %1...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2757"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2758"/>
         <source>Logo search aborted</source>
         <translation>Logo-Suche abgebrochen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2757"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2758"/>
         <source>No logo state change found</source>
         <translation>Keine Logo-Statusänderung gefunden</translation>
     </message>
@@ -2360,12 +2360,12 @@ Marker und Reparaturen löschen?</numerusform>
         <translation type="vanished">&lt;h3&gt;Navigation&lt;/h3&gt;&lt;table&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Links/Rechts&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Vorheriger/Nächster Frame&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;j / k&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Nächster / Vorheriger Frame (Vim-Stil)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ctrl+Links/Rechts&lt;/b&gt;&lt;/td&gt;&lt;td&gt;%1 Frames springen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Shift+Links/Rechts&lt;/b&gt;&lt;/td&gt;&lt;td&gt;%2 Frames springen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Alt+Links/Rechts&lt;/b&gt;&lt;/td&gt;&lt;td&gt;%3 Frames springen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Bild auf/ab&lt;/b&gt;&lt;/td&gt;&lt;td&gt;%4 Frames springen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Pos1 / g&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Zum ersten Frame&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ende / G&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Zum letzten Frame&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;h3&gt;Frame-Typen&lt;/h3&gt;&lt;table&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;I / Ctrl+I&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Nächster / Vorheriger I-Frame&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;P / Ctrl+P&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Nächster / Vorheriger P- oder I-Frame&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;B / Ctrl+B&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Nächster / Vorheriger Frame (B, P oder I)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;F / Ctrl+F&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Nächster / Vorheriger Frame (wie B)&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;h3&gt;Schneiden&lt;/h3&gt;&lt;table&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;[&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Cut-In setzen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;]&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Cut-Out setzen&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;h3&gt;Maus&lt;/h3&gt;&lt;table&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Mausrad&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Frames navigieren&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ctrl+Rad&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Schneller navigieren&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1752"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1753"/>
         <source>Audio Cut Complete</source>
         <translation>Audio-Schnitt abgeschlossen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1753"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1754"/>
         <source>Audio cutting has finished.
 
 %1</source>
@@ -2400,18 +2400,18 @@ Marker und Reparaturen löschen?</numerusform>
         <translation>Als Landezonen übernehmen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2563"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2564"/>
         <source>PGM Logo (*.pgm)</source>
         <translation>PGM Logo (*.pgm)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1761"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1762"/>
         <location filename="../gui/ttcutmainwindow_headless.cpp" line="464"/>
         <source>Cutting Complete</source>
         <translation>Schnitt abgeschlossen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="1762"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="1763"/>
         <location filename="../gui/ttcutmainwindow_headless.cpp" line="465"/>
         <source>Video cutting has finished successfully.
 
@@ -2423,7 +2423,7 @@ Ausgabedatei:
 %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutmainwindow.cpp" line="2358"/>
+        <location filename="../gui/ttcutmainwindow.cpp" line="2359"/>
         <source>&amp;%1 %2</source>
         <translation>&amp;%1 %2</translation>
     </message>
@@ -2675,172 +2675,187 @@ Ausgabedatei:
 <context>
     <name>TTCutPreview</name>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="324"/>
-        <location filename="../gui/ttcutpreview.cpp" line="349"/>
-        <location filename="../gui/ttcutpreview.cpp" line="374"/>
-        <location filename="../gui/ttcutpreview.cpp" line="416"/>
-        <location filename="../gui/ttcutpreview.cpp" line="930"/>
+        <location filename="../gui/ttcutpreview.cpp" line="434"/>
+        <location filename="../gui/ttcutpreview.cpp" line="459"/>
+        <location filename="../gui/ttcutpreview.cpp" line="484"/>
+        <location filename="../gui/ttcutpreview.cpp" line="526"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1046"/>
         <source>Play</source>
         <translation>Start</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="321"/>
-        <location filename="../gui/ttcutpreview.cpp" line="365"/>
+        <location filename="../gui/ttcutpreview.cpp" line="431"/>
+        <location filename="../gui/ttcutpreview.cpp" line="475"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="236"/>
+        <location filename="../gui/ttcutpreview.cpp" line="128"/>
+        <source>Audio track the preview plays</source>
+        <translation>Tonspur, die die Vorschau abspielt</translation>
+    </message>
+    <message>
+        <location filename="../gui/ttcutpreview.cpp" line="268"/>
+        <source>⚠ Missing in this clip (could not be cut): %1</source>
+        <translation>⚠ Fehlt in diesem Clip (Schnitt fehlgeschlagen): %1</translation>
+    </message>
+    <message>
+        <location filename="../gui/ttcutpreview.cpp" line="270"/>
+        <source> - playing without audio</source>
+        <translation> - Wiedergabe ohne Ton</translation>
+    </message>
+    <message>
+        <location filename="../gui/ttcutpreview.cpp" line="345"/>
         <source>Pre-roll %1 s</source>
         <translation>Vorlauf %1 s</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="240"/>
+        <location filename="../gui/ttcutpreview.cpp" line="349"/>
         <source>Post-roll %1 s</source>
         <translation>Nachlauf %1 s</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="245"/>
+        <location filename="../gui/ttcutpreview.cpp" line="354"/>
         <source>Preview length %1 s (%2 s per side); shorter when the cut is shorter</source>
         <translation>Vorschau-Länge %1 s (%2 s je Seite); kürzer, wenn der Schnitt kürzer ist</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="486"/>
+        <location filename="../gui/ttcutpreview.cpp" line="596"/>
         <source>Move cut-out one frame earlier</source>
         <translation>Cut-Out um einen Frame nach vorn verschieben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="490"/>
+        <location filename="../gui/ttcutpreview.cpp" line="600"/>
         <source>Move cut-in one frame later</source>
         <translation>Cut-In um einen Frame nach hinten verschieben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="493"/>
+        <location filename="../gui/ttcutpreview.cpp" line="603"/>
         <source>1 Frame</source>
         <translation>1 Frame</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="519"/>
+        <location filename="../gui/ttcutpreview.cpp" line="629"/>
         <source>⚠ Audio burst at start of cut 1 (%1 dB)</source>
         <translation>⚠ Audio-Burst am Anfang von Schnitt 1 (%1 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="538"/>
+        <location filename="../gui/ttcutpreview.cpp" line="648"/>
         <source>⚠ Audio burst at end of cut %1 (%2 dB)</source>
         <translation>⚠ Audio-Burst am Ende von Schnitt %1 (%2 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="553"/>
+        <location filename="../gui/ttcutpreview.cpp" line="663"/>
         <source>⚠ Audio burst at start of cut %1 (%2 dB)</source>
         <translation>⚠ Audio-Burst am Anfang von Schnitt %1 (%2 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="594"/>
+        <location filename="../gui/ttcutpreview.cpp" line="704"/>
         <source>⚠ Cut %1 ends in %2 - the cut is %3 up to frame %4 (-%5)</source>
         <translation>⚠ Schnitt %1 endet in %2 – der Schnitt ist bis Frame %4 %3 (-%5)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="599"/>
+        <location filename="../gui/ttcutpreview.cpp" line="709"/>
         <source>Move the cut-out to frame %1</source>
         <translation>Cut-Out auf Frame %1 setzen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="601"/>
+        <location filename="../gui/ttcutpreview.cpp" line="711"/>
         <source>⚠ Cut %1 starts in %2 - the cut is %3 from frame %4 (+%5)</source>
         <translation>⚠ Schnitt %1 beginnt in %2 – der Schnitt ist ab Frame %4 %3 (+%5)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="606"/>
+        <location filename="../gui/ttcutpreview.cpp" line="716"/>
         <source>Move the cut-in to frame %1</source>
         <translation>Cut-In auf Frame %1 setzen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="608"/>
+        <location filename="../gui/ttcutpreview.cpp" line="718"/>
         <source>Frame %1</source>
         <translation>Frame %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="778"/>
+        <location filename="../gui/ttcutpreview.cpp" line="888"/>
         <source>The cut is only one frame long - its %1 cannot be shifted.</source>
         <translation>Der Schnitt ist nur einen Frame lang – %1 lässt sich nicht verschieben.</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="779"/>
+        <location filename="../gui/ttcutpreview.cpp" line="889"/>
         <source>cut-out</source>
         <translation>der Cut-Out</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="779"/>
+        <location filename="../gui/ttcutpreview.cpp" line="889"/>
         <source>cut-in</source>
         <translation>der Cut-In</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="789"/>
+        <location filename="../gui/ttcutpreview.cpp" line="899"/>
         <source>CutOut updated</source>
         <translation>CutOut neu</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="789"/>
+        <location filename="../gui/ttcutpreview.cpp" line="899"/>
         <source>CutIn updated</source>
         <translation>CutIn neu</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="790"/>
+        <location filename="../gui/ttcutpreview.cpp" line="900"/>
         <source>✓ %1 (frame %2 → %3)</source>
         <translation>✓ %1 (Frame %2 → %3)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="828"/>
+        <location filename="../gui/ttcutpreview.cpp" line="938"/>
         <source>✓ %1 moved (frame %2 → %3)</source>
         <translation>✓ %1 verschoben (Frame %2 → %3)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="829"/>
+        <location filename="../gui/ttcutpreview.cpp" line="939"/>
         <source>Cut-out</source>
         <translation>Cut-Out</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="829"/>
+        <location filename="../gui/ttcutpreview.cpp" line="939"/>
         <source>Cut-in</source>
         <translation>Cut-In</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="866"/>
+        <location filename="../gui/ttcutpreview.cpp" line="976"/>
         <source>Regenerating preview...</source>
         <translation>Vorschau wird neu generiert...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="918"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1028"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="919"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1029"/>
         <source>The preview clip could not be rebuilt. The log file has the reason.</source>
         <translation>Der Vorschau-Clip konnte nicht neu erstellt werden. Der Grund steht in der Logdatei.</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="798"/>
+        <location filename="../gui/ttcutpreview.cpp" line="908"/>
         <source>✓ Burst resolved</source>
         <translation>✓ Burst behoben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="900"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1010"/>
         <source>Cutting MPEG-2 video...</source>
         <translation>MPEG-2 Video schneiden...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="902"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1012"/>
         <source>Cutting audio...</source>
         <translation>Audio schneiden...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="903"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1013"/>
         <source>Creating MKV...</source>
         <translation>MKV erstellen...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="901"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1011"/>
         <source>Video Smart Cut...</source>
         <translation>Video Smart Cut...</translation>
     </message>
@@ -2858,24 +2873,22 @@ Ausgabedatei:
         <translation>Vorschau-Clip %1 von %2 erstellen</translation>
     </message>
     <message>
-        <location filename="../data/ttcutpreviewtask.cpp" line="332"/>
         <source>The audio track for preview clip %1 could not be cut.</source>
-        <translation>Die Tonspur für Vorschauclip %1 konnte nicht geschnitten werden.</translation>
+        <translation type="vanished">Die Tonspur für Vorschauclip %1 konnte nicht geschnitten werden.</translation>
     </message>
     <message>
-        <location filename="../data/ttcutpreviewtask.cpp" line="364"/>
+        <location filename="../data/ttcutpreviewtask.cpp" line="310"/>
         <source>Preview clip %1 could not be muxed: %2</source>
         <translation>Vorschau-Clip %1 konnte nicht gemuxt werden: %2</translation>
     </message>
     <message>
-        <location filename="../data/ttcutpreviewtask.cpp" line="375"/>
         <source>Preview clip %1 could not be written: %2</source>
-        <translation>Vorschau-Clip %1 konnte nicht geschrieben werden: %2</translation>
+        <translation type="vanished">Vorschau-Clip %1 konnte nicht geschrieben werden: %2</translation>
     </message>
     <message>
         <location filename="../data/ttcutpreviewtask.cpp" line="215"/>
-        <location filename="../data/ttcutpreviewtask.cpp" line="410"/>
-        <location filename="../data/ttcutpreviewtask.cpp" line="639"/>
+        <location filename="../data/ttcutpreviewtask.cpp" line="346"/>
+        <location filename="../data/ttcutpreviewtask.cpp" line="510"/>
         <source>The preview could not be created:
 
 %1</source>
@@ -2884,17 +2897,17 @@ Ausgabedatei:
 %1</translation>
     </message>
     <message>
-        <location filename="../data/ttcutpreviewtask.cpp" line="417"/>
+        <location filename="../data/ttcutpreviewtask.cpp" line="353"/>
         <source>Preview clip %1 of %2 created</source>
         <translation>Vorschau-Clip %1 von %2 erstellt</translation>
     </message>
     <message>
-        <location filename="../data/ttcutpreviewtask.cpp" line="427"/>
+        <location filename="../data/ttcutpreviewtask.cpp" line="363"/>
         <source>preview cuts done</source>
         <translation>Vorschau-Schnitte fertig</translation>
     </message>
     <message>
-        <location filename="../data/ttcutpreviewtask.cpp" line="534"/>
+        <location filename="../data/ttcutpreviewtask.cpp" line="468"/>
         <source>The preview could not be created: this recording is too damaged for frame-accurate cutting.
 
 %1</source>

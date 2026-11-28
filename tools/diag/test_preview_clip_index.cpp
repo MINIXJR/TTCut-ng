@@ -150,7 +150,7 @@ int main(int argc, char** argv)
   inverted.append(item, 150, 100);
   bool rebuilt = true;
   threw = false;
-  try { rebuilt = ttRebuildMpeg2PreviewClip(&av, &inverted, 9, {}); } catch (...) { threw = true; }
+  try { rebuilt = ttRebuildMpeg2PreviewClip(&av, &inverted, 9, {}).ok; } catch (...) { threw = true; }
   check(!threw && !rebuilt, "H8: a failing MPEG-2 rebuild returns false instead of throwing");
 
   printf("%s (%d failure%s)\n", gFailures ? "FAIL" : "PASS", gFailures, gFailures == 1 ? "" : "s");

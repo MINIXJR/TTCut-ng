@@ -202,6 +202,20 @@ int main(int argc, char** argv)
         valueOf(fwd2, "aid").toString() == "auto" && valueOf(fwd2, "mute").toBool(),
         "2x: forward, track selected, muted");
 
+  // A chosen audio track (TTMpvWrapper::setAudioTrack, cut preview since
+  // 2026-11-28): forward selects THAT track instead of auto - load() applies
+  // the 1x list before every file, so "auto" here would undo the choice on
+  // each load. Reverse still deselects first.
+  check(valueOf(TTMpvWrapper::speedPropertiesFor(1.0, 2), "aid").toString() == "2",
+        "1x with track 2 chosen: aid=2");
+  check(valueOf(TTMpvWrapper::speedPropertiesFor(1.0, -1), "aid").toString() == "no",
+        "1x with no track chosen: aid=no");
+  check(valueOf(TTMpvWrapper::speedPropertiesFor(1.0, 0), "aid").toString() == "auto",
+        "1x with track 0 (= auto): aid=auto");
+  const auto rev2t = TTMpvWrapper::speedPropertiesFor(-1.0, 2);
+  check(valueOf(rev2t, "aid").toString() == "no" && indexOf(rev2t, "aid") == 0,
+        "reverse with a chosen track still deselects it first");
+
   // --- Part 2: live libmpv ------------------------------------------------
   if (!QFile::exists(video) || !QFile::exists(audio)) {
     check(false, "fixture files exist", video + " / " + audio);

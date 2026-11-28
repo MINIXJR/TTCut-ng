@@ -120,6 +120,22 @@ TTCutPreview::TTCutPreview(QWidget* parent, int prevW, int prevH)
   pbAspectJump->hide();
   connect(pbAspectJump, &QPushButton::clicked, this, &TTCutPreview::onAspectJump);
 
+  // Audio track selection right after the clip selection. initPreview()
+  // fills it and hides it for a single track, so such a dialog looks as it
+  // did before there was a choice.
+  cbAudioTrack = new QComboBox(this);
+  cbAudioTrack->setObjectName("cbAudioTrack");
+  cbAudioTrack->setToolTip(tr("Audio track the preview plays"));
+  cbAudioTrack->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+  cbAudioTrack->hide();
+  connect(cbAudioTrack, qOverload<int>(&QComboBox::currentIndexChanged), this, &TTCutPreview::onAudioTrackChanged);
+
+  // Tracks the clip lacks because their cut failed - own grid row below the
+  // aspect row, hidden when the clip has every track.
+  lblMissingTrack = new QLabel(this);
+  lblMissingTrack->setObjectName("lblMissingTrack");
+  lblMissingTrack->hide();
+
   // The burst warning gets its own grid row below the controls (row 0 = video
   // frame, row 1 = controls). Sharing the controls row meant competing with
   // the cut selector and four buttons: the spacer collapsed first, then the
@@ -140,6 +156,13 @@ TTCutPreview::TTCutPreview(QWidget* parent, int prevW, int prevH)
     aspectLayout->addStretch(1);
     aspectLayout->addWidget(pbAspectJump);
     grid->addLayout(aspectLayout, 3, 0);
+
+    grid->addWidget(lblMissingTrack, 4, 0);
+
+    // The controls row is the .ui file's QHBoxLayout at grid row 1.
+    if (QLayoutItem* row = grid->itemAtPosition(1, 0))
+      if (auto* controls = qobject_cast<QBoxLayout*>(row->layout()))
+        controls->insertWidget(controls->indexOf(cbCutPreview) + 1, cbAudioTrack);
   }
 
   mpCutList = nullptr;
@@ -151,6 +174,7 @@ TTCutPreview::TTCutPreview(QWidget* parent, int prevW, int prevH)
   mAspectIsCutOut = false;
   mAspectTarget = -1;
   mClipOffset = 0;
+  mSelectedTrack = 0;
 }
 
 /* /////////////////////////////////////////////////////////////////////////////
@@ -172,11 +196,27 @@ void TTCutPreview::closeEvent(QCloseEvent* event)
 /* /////////////////////////////////////////////////////////////////////////////
  * Initialize preview parameter
  */
-void TTCutPreview::initPreview(TTCutList* previewCutList, TTCutList* originalCutList, TTAVData* avData, bool skipFirst, bool skipLast)
+void TTCutPreview::initPreview(TTCutList* previewCutList, TTCutList* originalCutList, TTAVData* avData,
+                               bool skipFirst, bool skipLast, const QVector<TTPreviewClipResult>& clipResults)
 {
   mpCutList = previewCutList;
   mpOriginalCutList = originalCutList;
   mpAVData = avData;
+  mClipResults = clipResults;
+  mSelectedTrack = 0;
+
+  // One entry per audio-list track. Blocked like the clip combo below: the
+  // first addItem() would fire onAudioTrackChanged before any clip exists.
+  {
+    const QSignalBlocker trackBlocker(cbAudioTrack);
+    cbAudioTrack->clear();
+    const TTAVItem* item = sourceItem();
+    const int tracks = item ? item->audioCount() : 0;
+    for (int t = 0; t < tracks; t++)
+      cbAudioTrack->addItem(trackLabel(t, item->audioListItemAt(t)));
+    cbAudioTrack->setCurrentIndex(tracks > 0 ? 0 : -1);
+    cbAudioTrack->setVisible(tracks > 1);
+  }
 
   const int numPreview = ttPreviewClipCount(previewCutList);
 
@@ -196,6 +236,77 @@ void TTCutPreview::initPreview(TTCutList* previewCutList, TTCutList* originalCut
   updatePrePostRollToolTips();
 
   // No load here — showEvent() does it once the widget can render.
+}
+
+const TTAVItem* TTCutPreview::sourceItem() const
+{
+  return (mpCutList && mpCutList->count() > 0) ? mpCutList->at(0).avDataItem() : nullptr;
+}
+
+QString TTCutPreview::trackLabel(int listTrack, const TTAudioItem& track)
+{
+  QStringList parts;
+  if (!track.getLanguage().isEmpty()) parts << track.getLanguage();
+  parts << track.getVersion();
+  QString label = QString("%1: %2").arg(listTrack + 1).arg(parts.join(' '));
+  if (!track.trackProps().name.isEmpty())
+    label += QString::fromUtf8(" \u2013 ") + track.trackProps().name;
+  return label;
+}
+
+QString TTCutPreview::missingTrackHint(int clipIndex) const
+{
+  const TTAVItem* item = sourceItem();
+  if (item == nullptr || clipIndex < 0 || clipIndex >= mClipResults.size()) return QString();
+  const TTPreviewClipResult& result = mClipResults.at(clipIndex);
+  if (result.failedTracks.isEmpty()) return QString();
+
+  QStringList labels;
+  for (int t : result.failedTracks)
+    if (t >= 0 && t < item->audioCount())
+      labels << trackLabel(t, item->audioListItemAt(t));
+  QString hint = tr("\xe2\x9a\xa0 Missing in this clip (could not be cut): %1").arg(labels.join(", "));
+  if (result.failedTracks.contains(mSelectedTrack))
+    hint += tr(" - playing without audio");
+  return hint;
+}
+
+/* /////////////////////////////////////////////////////////////////////////////
+ * Play the selected track in this clip
+ *
+ * The clip holds only the tracks that could be cut, in list order, so the
+ * selected track's mpv id is its position in the clip's track list (+1), not
+ * its position in the audio list. A track the clip lacks plays nothing - no
+ * other track in its place (user decision 2026-11-28); the hint row says so.
+ * A clip without a result (none passed to initPreview) keeps mpv's own pick.
+ */
+void TTCutPreview::applyAudioTrack(int clipIndex)
+{
+  const bool known = clipIndex >= 0 && clipIndex < mClipResults.size();
+  mPlayer->setAudioTrack(known ? ttPreviewMpvAudioId(mClipResults.at(clipIndex), mSelectedTrack) : 0);
+
+  const QString hint = missingTrackHint(clipIndex);
+  applyHintMessage(lblMissingTrack, hint, /*resolved=*/false);
+  lblMissingTrack->setVisible(!hint.isEmpty());
+}
+
+/* /////////////////////////////////////////////////////////////////////////////
+ * Another track picked: switch the loaded clip over without a reload, so
+ * position and play state stay; the burst row checks the new track.
+ */
+void TTCutPreview::onAudioTrackChanged(int index)
+{
+  if (index < 0) return;
+  mSelectedTrack = index;
+  const int iCut = cbCutPreview->currentIndex();
+  if (iCut < 0) return;
+  const int clipIndex = clipIndexOf(iCut);
+  // Layout first: the new track's pin (or its removal) is then in place when
+  // the track switch opens the audio output. Both reach the playing file.
+  applyOutputChannels();
+  applyAudioTrack(clipIndex);
+  checkBurstForCurrentCut(clipIndex);
+  updateHintRowSpace();
 }
 
 // Clip 0 is the first cut's start, the last clip the last cut's end, the
@@ -315,6 +426,7 @@ void TTCutPreview::onCutSelectionChanged( int iCut )
   }
 
   qDebug("load preview %s", qPrintable(current_video_file));
+  applyAudioTrack(clipIndex);
   applyOutputChannels();
   mPlayer->load(current_video_file, 0.0, QString(), /*autoPlay=*/mAutoPlayOnSelect);
   if (mAutoPlayOnSelect) {
@@ -514,7 +626,7 @@ void TTCutPreview::checkBurstForCurrentCut(int clipIndex)
   // Start preview (clipIndex == 0): only CutIn of first cut is relevant.
   if (clipIndex == 0) {
     TTCutItem cutInItem = mpCutList->at(0);
-    TTAVData::CutBurstInfo bin = mpAVData->detectCutInBurst(cutInItem);
+    TTAVData::CutBurstInfo bin = mpAVData->detectCutInBurst(cutInItem, mSelectedTrack);
     if (bin.present) {
       setBurstMessage(tr("\xe2\x9a\xa0 Audio burst at start of cut 1 (%1 dB)")
           .arg(bin.burstDb, 0, 'f', 1), /*resolved=*/false);
@@ -532,7 +644,7 @@ void TTCutPreview::checkBurstForCurrentCut(int clipIndex)
   if (iPos >= mpCutList->count()) return;
 
   TTCutItem cutOutItem = mpCutList->at(iPos);
-  TTAVData::CutBurstInfo bout = mpAVData->detectCutOutBurst(cutOutItem);
+  TTAVData::CutBurstInfo bout = mpAVData->detectCutOutBurst(cutOutItem, mSelectedTrack);
 
   if (bout.present) {
     setBurstMessage(tr("\xe2\x9a\xa0 Audio burst at end of cut %1 (%2 dB)")
@@ -548,7 +660,7 @@ void TTCutPreview::checkBurstForCurrentCut(int clipIndex)
   // Check CutIn of right segment (skipped automatically for End preview)
   if (iPos + 1 < mpCutList->count()) {
     TTCutItem cutInItem = mpCutList->at(iPos + 1);
-    TTAVData::CutBurstInfo bin = mpAVData->detectCutInBurst(cutInItem);
+    TTAVData::CutBurstInfo bin = mpAVData->detectCutInBurst(cutInItem, mSelectedTrack);
     if (bin.present) {
       setBurstMessage(tr("\xe2\x9a\xa0 Audio burst at start of cut %1 (%2 dB)")
           .arg(clipIndex + 1).arg(bin.burstDb, 0, 'f', 1), /*resolved=*/false);
@@ -639,7 +751,7 @@ void TTCutPreview::checkAspectForCurrentCut(int clipIndex)
 void TTCutPreview::updateHintRowSpace()
 {
   QSizePolicy policy = pbBurstShift->sizePolicy();
-  policy.setRetainSizeWhenHidden(lblAspectWarning->isHidden());
+  policy.setRetainSizeWhenHidden(lblAspectWarning->isHidden() && lblMissingTrack->isHidden());
   pbBurstShift->setSizePolicy(policy);
 }
 
@@ -841,9 +953,9 @@ void TTCutPreview::applyOutputChannels()
   if (!mPlayer || !mpCutList || mpCutList->count() == 0) return;
 
   const TTAVItem* avItem = mpCutList->at(0).avDataItem();
-  if (avItem == nullptr || avItem->audioCount() == 0) return;
+  if (avItem == nullptr || mSelectedTrack < 0 || mSelectedTrack >= avItem->audioCount()) return;
 
-  if (const TTAudioStream* aStream = avItem->audioStreamAt(0))
+  if (const TTAudioStream* aStream = avItem->audioStreamAt(mSelectedTrack))
     mPlayer->setOutputChannels(TTMpvWrapper::channelsOptionFor(aStream->streamType()));
 }
 
@@ -905,7 +1017,7 @@ void TTCutPreview::regeneratePreviewClip(int clipIndex)
     QApplication::processEvents();
   };
 
-  const bool rebuilt = isMpeg2
+  const TTPreviewClipResult rebuilt = isMpeg2
       ? ttRebuildMpeg2PreviewClip(mpAVData, &tmpCutList, fileIndex, showStage)
       : ttRebuildSmartCutPreviewClip(mpAVData, &tmpCutList, fileIndex, showStage);
 
@@ -913,18 +1025,24 @@ void TTCutPreview::regeneratePreviewClip(int clipIndex)
 
   // The rebuild used to be taken on trust: a failed Smart Cut or mux left
   // the player loading a clip that had not been written.
-  if (!rebuilt) {
+  if (!rebuilt.ok) {
     progress.close();
     QMessageBox::warning(this, tr("Preview"),
         tr("The preview clip could not be rebuilt. The log file has the reason."));
     return;
   }
 
+  // The rebuilt clip's track list replaces the old one: a track that failed
+  // before may be in it now, and the other way round.
+  if (mClipResults.size() <= clipIndex) mClipResults.resize(clipIndex + 1);
+  mClipResults[clipIndex] = rebuilt;
+
   if (TTSettings::instance()->logUI())
       qDebug() << "Regenerate: Preview clip" << clipIndex + 1 << "rebuilt:" << outputFile;
 
   // Reload clip in player, preloaded paused — user has to press Play.
   current_video_file = outputFile;
+  applyAudioTrack(clipIndex);
   applyOutputChannels();
   mPlayer->load(current_video_file, 0.0, QString(), /*autoPlay=*/false);
   pbPlay->setText(tr("Play"));

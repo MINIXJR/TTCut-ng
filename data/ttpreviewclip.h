@@ -17,6 +17,7 @@
 
 #include <QPair>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <functional>
@@ -40,11 +41,13 @@ class TTVideoStream;
 //! polling, no logging. The callers differ in all three, and the functions
 //! return what a caller needs in order to log it in its own words.
 //!
-//! The audio cut is NOT among them, but for a different reason than it used to
-//! be: both producers now go through TTAVData::cutAudioTracks, the spine every
-//! final cut uses, so they agree by construction. What still differs is who
-//! drives it - the task on its worker thread with cancellation, the rebuild
-//! synchronously - which is why each keeps its own call.
+//! Since 2026-11-28 that includes everything after the video ES exists - every
+//! audio track, subtitle 0, the mux and the report of which tracks made it into
+//! the clip (ttFinishPreviewClip). The video side stays with each producer: the
+//! task's shared Smart Cut engine and nested MPEG-2 task differ from the
+//! rebuild's synchronous run for real reasons (TODO.md P3). Cancellation and
+//! progress are passed in as callbacks, so the shared part still neither polls
+//! nor reports on its own.
 
 //! Everything the clip production reads off cut entry 0.
 struct TTPreviewSource
@@ -140,10 +143,61 @@ enum class TTPreviewStage
 
 using TTPreviewProgressFn = std::function<void(TTPreviewStage)>;
 
+//! What became of one preview clip: made or not, and which audio tracks it
+//! carries. The dialog needs the track list to select a track by its position
+//! in the clip - a track that could not be cut is left out and shifts the
+//! numbering - and to say which tracks are missing.
+struct TTPreviewClipResult
+{
+  bool         ok      = false;  //!< the clip file was written
+  bool         aborted = false;  //!< !ok because of a user cancel
+  QString      error;            //!< why not, when !ok && !aborted
+  QVector<int> audioTracks;      //!< audio-list track per audio stream of the clip, mux order
+  QVector<int> failedTracks;     //!< audio-list tracks that could not be cut
+  QStringList  failureReasons;   //!< TTAVData::audioCutFailureReasons() of this clip
+};
+
+//! Intermediate file of audio track \a track (0-based) of preview clip
+//! \a fileIndex: preview_NNN_a<track+1>.<ext> in the temp directory. One name
+//! per track, so two tracks with the same suffix do not overwrite each other.
+QString ttPreviewAudioFileName(int fileIndex, int track, const QString& ext);
+
+//! mpv's audio track id for audio-list track \a listTrack in a clip described
+//! by \a result: its position in audioTracks + 1, or -1 when the clip does not
+//! carry it.
+int ttPreviewMpvAudioId(const TTPreviewClipResult& result, int listTrack);
+
+//! Make \a result's track lists match what the clip file holds. \a cutFiles
+//! are the audio files in the order of result.audioTracks, \a droppedInputs
+//! the muxer's "<file>: <reason>" list: a track whose file the muxer dropped
+//! moves to failedTracks, and every track of the \a trackCount the audio cut
+//! never reported (cutAudioTracks skips the callback for a track without a
+//! usable stream or plan) counts as failed too. failedTracks ends sorted.
+//! Without this the clip has fewer audio streams than audioTracks says, and
+//! the mpv id of every later track points at the wrong stream.
+void ttReconcilePreviewTracks(TTPreviewClipResult& result, int trackCount,
+                              const QStringList& cutFiles, const QStringList& droppedInputs);
+
+//! Everything a preview clip needs once its video ES \a videoFile exists:
+//! subtitle 0 (preview_NNN.srt), every audio track through
+//! TTAVData::cutAudioTracks, the mux to preview_NNN.mkv - or, for MPEG-2 with no
+//! audio track left, the rename of \a videoFile. A track that cannot be cut is
+//! left out and listed in failedTracks; the clip is still made. A failed mux or
+//! rename fails the clip. \a shouldAbort is polled by the audio cut; a cancel
+//! removes this clip's audio files and output and returns aborted. The audio
+//! intermediates are removed after the mux; \a videoFile is left to the
+//! caller, except that the MPEG-2 rename consumes it.
+TTPreviewClipResult ttFinishPreviewClip(TTAVData* avData, TTCutList* clipCutList,
+                                        const TTPreviewSource& src, const QString& videoFile,
+                                        int fileIndex, const QVector<int>& displayOrder,
+                                        const TTPreviewProgressFn& progress = {},
+                                        const std::function<bool()>& shouldAbort = {});
+
 //! Rebuild ONE preview clip, the way the preview dialog does after the user
 //! moved a cut edge. \a fileIndex is the preview_NNN number to overwrite,
 //! \a clipCutList the entries that clip is built from (see ttBuildClipCutList).
-//! Returns true when the clip was written.
+//! Returns what ttFinishPreviewClip reports; a failed video cut is !ok with
+//! the reason in error.
 //!
 //! These two are the dialog's rebuild path, lifted out of TTCutPreview so it
 //! can be driven without mpv and a GL context - which is what lets a harness
@@ -151,13 +205,14 @@ using TTPreviewProgressFn = std::function<void(TTPreviewStage)>;
 //! They are NOT what TTCutPreviewTask runs: it keeps its shared Smart Cut
 //! engine, its cancellation and its planned audio cut. What the two have in
 //! common are the functions above.
-bool ttRebuildMpeg2PreviewClip(TTAVData* avData, TTCutList* clipCutList, int fileIndex,
-                               const TTPreviewProgressFn& progress = {});
+TTPreviewClipResult ttRebuildMpeg2PreviewClip(TTAVData* avData, TTCutList* clipCutList,
+                                              int fileIndex,
+                                              const TTPreviewProgressFn& progress = {});
 
 //! Same shape as the MPEG-2 sibling. The video goes through TTESSmartCut
-//! directly; the audio goes through TTAVData::cutAudioTracks, the spine every
-//! final cut uses, so a rebuilt clip sounds like the one it replaces.
-bool ttRebuildSmartCutPreviewClip(TTAVData* avData, TTCutList* clipCutList, int fileIndex,
-                                  const TTPreviewProgressFn& progress = {});
+//! directly; the rest through ttFinishPreviewClip, like every other producer.
+TTPreviewClipResult ttRebuildSmartCutPreviewClip(TTAVData* avData, TTCutList* clipCutList,
+                                                 int fileIndex,
+                                                 const TTPreviewProgressFn& progress = {});
 
 #endif // TTPREVIEWCLIP_H

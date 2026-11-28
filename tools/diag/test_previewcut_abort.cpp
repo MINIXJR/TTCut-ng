@@ -52,7 +52,7 @@
 //          before the cancel could take effect, and this harness's
 //          before/after comparison against the "none" baseline calls that
 //          out explicitly (see "non-vacuity" below).
-//   audio: same polling technique, applied to preview_audio_temp.<ext>
+//   audio: same polling technique, applied to preview_001_a1.<ext> (ttPreviewAudioFileName)
 //          instead. A preview clip's audio track is small (bounded by
 //          cutPreviewSeconds()) and AC3 is a raw elementary stream with no
 //          container header, so ANY observed growth is real packet data --
@@ -130,6 +130,7 @@
 #include "data/ttavdata.h"
 #include "data/ttavlist.h"
 #include "data/ttcutlist.h"
+#include "data/ttpreviewclip.h"
 
 namespace {
 
@@ -213,7 +214,7 @@ int main(int argc, char** argv)
     return 2;
   }
   const QString videoFileArg = argv[1];
-  const QString audioFile = argv[2];
+  QString audioFile = argv[2];
   const QString workDir   = argv[3];
   const QString testCase  = argv[4];
   // -1 = derive from frameCount() once the stream is open (see below).
@@ -221,9 +222,10 @@ int main(int argc, char** argv)
   const int argCutOut = (argc > 6) ? QString(argv[6]).toInt() : -1;
 
   const bool noRead = (testCase == "noread");
+  const bool audioNoRead = (testCase == "audionoread");
   if (testCase != "none" && testCase != "video" && testCase != "audio" && testCase != "fail"
-      && testCase != "muxfail" && testCase != "initcancel" && !noRead)
-    return fail("unknown case (use none|video|audio|fail|muxfail|noread|initcancel)");
+      && testCase != "muxfail" && testCase != "initcancel" && !noRead && !audioNoRead)
+    return fail("unknown case (use none|video|audio|fail|muxfail|noread|audionoread|initcancel)");
 
   const QString tempDir = QDir(workDir).absoluteFilePath("temp");
   const QString cutDir  = QDir(workDir).absoluteFilePath("cut");
@@ -262,6 +264,15 @@ int main(int argc, char** argv)
       QFile::copy(info, QDir(srcDir).absoluteFilePath(vi.completeBaseName() + ".info"));
   }
 
+  if (audioNoRead) {
+    const QString srcDir = QDir(workDir).absoluteFilePath("src");
+    QDir(srcDir).removeRecursively();
+    QDir().mkpath(srcDir);
+    const QString copy = QDir(srcDir).absoluteFilePath(QFileInfo(audioFile).fileName());
+    if (!QFile::copy(audioFile, copy)) return fail("could not copy the audio");
+    audioFile = copy;
+  }
+
   // Open the streams exactly like TTOpenVideoTask / TTOpenAudioTask do (same
   // setup as test_h26xcut_abort.cpp).
   TTVideoType   vType(videoFile);
@@ -297,20 +308,21 @@ int main(int argc, char** argv)
   const QString suffix       = QFileInfo(videoFile).suffix().toLower();
   const QString tempVideoFile = QDir(tempDir).absoluteFilePath("preview_video_temp." + suffix);
   const QString audioSuffix  = QFileInfo(audioFile).suffix();
-  const QString cutAudioFile = QDir(tempDir).absoluteFilePath("preview_audio_temp." + audioSuffix);
-  // Which file the arming poll below watches, and it differs per branch:
-  // preview_video_temp.<suffix> / preview_audio_temp.<ext> are names of the
-  // H.264/H.265 Smart Cut branch. The MPEG-2 branch has no such intermediate -
-  // it writes preview_001.<ext> directly (measured: that is all a completed
-  // MPEG-2 preview run leaves in the temp directory). Watching the H.264 name
+  // Audio track 0 of clip 1. Both branches name it per track since
+  // 2026-11-28 (ttPreviewAudioFileName); before, H.264/H.265 wrote
+  // preview_audio_temp.<ext> and MPEG-2 preview_001.<ext>.
+  const QString cutAudioFile = ttPreviewAudioFileName(1, 0, audioSuffix);
+  // Which file the arming poll below watches, and for the video it differs
+  // per branch: preview_video_temp.<suffix> is the H.264/H.265 Smart Cut
+  // intermediate, the MPEG-2 branch writes preview_001.m2v. The audio name is
+  // the same for both (see cutAudioFile). Watching the H.264 name
   // on MPEG-2 material meant waiting for a file that is never created, so the
   // cancel was never armed (armedAt stayed -1) and the run completed
   // undisturbed while reporting a cancel that had not happened.
   const bool isMpeg2 = (suffix == "m2v");
-  const QString watchFile = isMpeg2
-      ? QDir(tempDir).absoluteFilePath(
-            (testCase == "audio") ? "preview_001." + audioSuffix : "preview_001.m2v")
-      : ((testCase == "audio") ? cutAudioFile : tempVideoFile);
+  const QString watchFile = (testCase == "audio") ? cutAudioFile
+      : isMpeg2 ? QDir(tempDir).absoluteFilePath("preview_001.m2v")
+                : tempVideoFile;
 
   TTAVData avData;
   avData.setNonInteractive(true);
@@ -375,6 +387,10 @@ int main(int argc, char** argv)
   QElapsedTimer clock;
   if (noRead && !QFile::setPermissions(videoFile, QFileDevice::WriteOwner))
     return fail("noread: could not take the read permission off the copy");
+  // The audio stream has been opened above (header list read); only the
+  // preview's audio cut meets the unreadable file.
+  if (audioNoRead && !QFile::setPermissions(audioFile, QFileDevice::WriteOwner))
+    return fail("audionoread: could not take the read permission off the copy");
   clock.start();
 
   // Poll-based arming for "video"/"audio": read watchFile's size from the
@@ -465,6 +481,8 @@ int main(int argc, char** argv)
 
   if (noRead)
     QFile::setPermissions(videoFile, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+  if (audioNoRead)
+    QFile::setPermissions(audioFile, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
   if (activeThreadsAtExit != 0)
     return fail(QString("a pool thread was still active after threadPoolExit() (%1)").arg(activeThreadsAtExit));
 
@@ -477,6 +495,32 @@ int main(int argc, char** argv)
       return fail(QString("noread: dialog text does not carry the cause: \"%1\"").arg(dialogText));
     if (!left.isEmpty())          return fail("noread: files left behind: " + left.join(", "));
     printf("  dialog text: %s\n", qPrintable(dialogText));
+    printf("PASS\n");
+    return 0;
+  }
+
+  if (audioNoRead) {
+    // An audio track the preview cannot cut. Until 2026-11-28 H.264/H.265
+    // made both clips silently without it and MPEG-2 failed the whole
+    // preview (reproduced on the Tux fixtures). Now both make the clips
+    // without the track and report it per clip, for the dialog's hint.
+    if (!finishedFired.load())    return fail("audionoread: the preview did not finish");
+    if (dialogSeen.load())        return fail("audionoread: a dialog for a missing track: " + dialogText);
+    if (cancelCount != 0)         return fail("audionoread: reported as Canceled");
+    if (exitCount != 1)           return fail(QString("audionoread: expected one Exit, got %1").arg(exitCount));
+    for (const QString& f : { QStringLiteral("preview_001.mkv"), QStringLiteral("preview_002.mkv") }) {
+      if (!left.contains(f) || QFileInfo(QDir(tempDir), f).size() == 0)
+        return fail("audionoread: missing or empty " + f);
+    }
+    const QVector<TTPreviewClipResult> results = avData.previewClipResults();
+    if (results.size() != 2)
+      return fail(QString("audionoread: %1 clip results, expected 2").arg(results.size()));
+    for (int c = 0; c < results.size(); c++) {
+      const TTPreviewClipResult& r = results[c];
+      if (!r.ok || !r.audioTracks.isEmpty() || r.failedTracks != QVector<int>{0})
+        return fail(QString("audionoread: clip %1 result ok=%2 tracks=%3 failed=%4")
+                        .arg(c).arg(r.ok).arg(r.audioTracks.size()).arg(r.failedTracks.size()));
+    }
     printf("PASS\n");
     return 0;
   }
@@ -588,6 +632,10 @@ int main(int argc, char** argv)
   // as inconclusive-for-the-mid-loop-claim rather than failed; clip 2 never
   // starting is still checked as the weaker (but real) evidence that SOME
   // effect landed inside clip 1's processing.
+  const QStringList trackLeftovers = left.filter(QRegularExpression("^preview_\\d{3}_a\\d+\\."));
+  if (!trackLeftovers.isEmpty())
+    return fail(testCase + ": audio intermediates left behind: " + trackLeftovers.join(", "));
+
   const bool clip1Completed = left.contains("preview_001.mkv");
   bool audioInconclusive = false;
   if (clip1Completed) {

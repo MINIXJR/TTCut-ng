@@ -70,8 +70,19 @@ public:
   //! muting alone keeps mpv decoding an external audio ES backwards, which has
   //! no index - on a 1800 s recording the reverse start took over 12 s
   //! instead of 0.1-0.2 s (measured 2026-10-28, MP2 and AC3). Forward selects
-  //! it again with `aid=auto`.
-  static QList<QPair<QString, QVariant>> speedPropertiesFor(double factor);
+  //! it again: `aid=auto`, or the track chosen with setAudioTrack()
+  //! (\a audioTrack, same encoding) - otherwise the 1x list load() applies
+  //! would undo the choice on every file.
+  static QList<QPair<QString, QVariant>> speedPropertiesFor(double factor, int audioTrack = 0);
+
+  //! Audio track to play: 0 = mpv's own choice (auto, the default), -1 = none,
+  //! n >= 1 = mpv track id n. Kept across loads: load() passes it as the
+  //! per-file option --aid (measured 2026-11-28, test_mpv_loadfile_args part 3:
+  //! the per-file option wins over the runtime aid=auto that the speed reset
+  //! sets just before, and the next file without it is back on the default).
+  //! Also applied at once to a loaded file. TTCurrentFrame never calls it.
+  void   setAudioTrack(int mpvId);
+  int    audioTrack() const                  { return mAudioTrack; }
   //! The value for mpv's `audio-channels` that this audio track should be
   //! played with, or an empty string when mpv is to be left alone.
   //!
@@ -83,11 +94,18 @@ public:
   static QString channelsOptionFor(TTAVTypes::AVStreamType audioType);
 
   //! Apply \a channels (from channelsOptionFor) to the player. An empty
-  //! string leaves mpv's own default in place. Unlike setKeepOpen this works
+  //! string sets mpv's default (outputChannelsValue), so it takes an earlier
+  //! pin off; measured 2026-11-28 (gate mpv_channels part 3): both reach a
+  //! file that is already playing. Unlike setKeepOpen this works
   //! after mpv_initialize - `audio-channels` is a runtime property (measured:
   //! set_property returns success and the next file opens the output once
   //! instead of three times on a stream that switches channel mode twice).
   void   setOutputChannels(const QString& channels);
+  //! The audio-channels value setOutputChannels() sets for \a channels: the
+  //! pin itself, or mpv's default "auto-safe" when there is none - an empty
+  //! value must take an earlier pin off (the preview switches between an AC3
+  //! and an MP2 track in one mpv instance).
+  static QString outputChannelsValue(const QString& channels);
 
   void   setSubtitleFile(const QString& path);
   void   clearSubtitleFile();
@@ -120,7 +138,8 @@ private:
 private:
   ITTMpvBackend* mBackend          = nullptr;
   QString        mSubtitleFile;
-  int            mSubtitleDelayMs = 0;  // mpv --sub-delay sign: positive = show later
+  int            mSubtitleDelayMs = 0;
+  int            mAudioTrack       = 0;   // setAudioTrack(): 0 auto, -1 none, n id  // mpv --sub-delay sign: positive = show later
   double         mPlaybackPosition = 0.0;
   bool           mPlaying          = false;
   bool           mAtEnd            = false;

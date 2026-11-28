@@ -47,6 +47,16 @@ void TTMpvWrapper::setKeepOpen(bool keepOpen)
     mBackend->setKeepOpen(keepOpen);
 }
 
+namespace {
+//! mpv's value for the aid property / option from setAudioTrack()'s encoding.
+QString aidValueFor(int audioTrack)
+{
+  if (audioTrack == 0) return QStringLiteral("auto");
+  if (audioTrack < 0)  return QStringLiteral("no");
+  return QString::number(audioTrack);
+}
+} // namespace
+
 QString TTMpvWrapper::channelsOptionFor(TTAVTypes::AVStreamType audioType)
 {
   if (TTSettings::instance()->playbackAudioChannels() != TTSettings::PlaybackChannels51)
@@ -61,13 +71,19 @@ QString TTMpvWrapper::channelsOptionFor(TTAVTypes::AVStreamType audioType)
   return QStringLiteral("5.1");
 }
 
+QString TTMpvWrapper::outputChannelsValue(const QString& channels)
+{
+  return channels.isEmpty() ? QStringLiteral("auto-safe") : channels;
+}
+
 void TTMpvWrapper::setOutputChannels(const QString& channels)
 {
-  if (channels.isEmpty() || !mBackend) return;
+  if (!mBackend) return;
 
   // Runtime property, unlike keep-open: this may be called after the backend
-  // is up and takes effect for the next file.
-  mBackend->setProperty(QStringLiteral("audio-channels"), channels);
+  // is up. No pin sets mpv's default instead of nothing - otherwise a 5.1 pin
+  // from an AC3 track stayed on the MP2 track picked next in the preview.
+  mBackend->setProperty(QStringLiteral("audio-channels"), outputChannelsValue(channels));
 }
 
 QWidget* TTMpvWrapper::renderWidget()
@@ -114,6 +130,10 @@ void TTMpvWrapper::load(const QString& file, double startSec,
     loadArgs << QString("--start=%1").arg(startSec, 0, 'f', 3);
   if (!audioFile.isEmpty())
     loadArgs << QString("--audio-file=%1").arg(audioFile);
+  // Only a chosen track: without it the command stays as TTCurrentFrame has
+  // always sent it, and mpv picks the track itself.
+  if (mAudioTrack != 0)
+    loadArgs << QString("--aid=%1").arg(aidValueFor(mAudioTrack));
   if (!mSubtitleFile.isEmpty()) {
     loadArgs << QString("--sub-file=%1").arg(mSubtitleFile);
     if (mSubtitleDelayMs != 0)
@@ -188,13 +208,13 @@ void TTMpvWrapper::finishPlayback()
   emit playerFinished();
 }
 
-QList<QPair<QString, QVariant>> TTMpvWrapper::speedPropertiesFor(double factor)
+QList<QPair<QString, QVariant>> TTMpvWrapper::speedPropertiesFor(double factor, int audioTrack)
 {
   QList<QPair<QString, QVariant>> props;
   if (factor >= 0.0) {
     props.append({QStringLiteral("play-dir"), QStringLiteral("forward")});
     props.append({QStringLiteral("speed"),    factor == 0.0 ? 1.0 : factor});
-    props.append({QStringLiteral("aid"),      QStringLiteral("auto")});
+    props.append({QStringLiteral("aid"),      aidValueFor(audioTrack)});
   } else {
     // Deselect the audio track first, so mpv never starts decoding it
     // backwards.
@@ -209,8 +229,16 @@ QList<QPair<QString, QVariant>> TTMpvWrapper::speedPropertiesFor(double factor)
 
 void TTMpvWrapper::setSpeed(double factor)
 {
-  for (const auto& p : speedPropertiesFor(factor))
+  for (const auto& p : speedPropertiesFor(factor, mAudioTrack))
     mBackend->setProperty(p.first, p.second);
+}
+
+void TTMpvWrapper::setAudioTrack(int mpvId)
+{
+  mAudioTrack = mpvId;
+  // A loaded file switches at once, without a reload: position and play
+  // state stay. The next load() passes it again as a per-file option.
+  if (mBackend) mBackend->setProperty(QStringLiteral("aid"), aidValueFor(mpvId));
 }
 
 void TTMpvWrapper::setSubtitleFile(const QString& path)

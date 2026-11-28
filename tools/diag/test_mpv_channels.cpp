@@ -17,9 +17,19 @@
 // counts how often the audio output is initialised. Without the option three,
 // with it one. ao=null reproduces the reinit - checked before relying on it.
 //
-// Usage: test_mpv_channels <mixed.ac3>
+// Part 3 (2026-11-28, multi-track preview): the pin has to come off again.
+// The preview dialog switches tracks live, so an AC3 track (pinned to 5.1)
+// can be followed by an MP2 track in the same mpv instance. "No pin" must
+// therefore set mpv's default value instead of leaving the property as it
+// was (outputChannelsValue), and that value must reach a file that is
+// already playing: a stereo MP2 opened with 5.1 pinned plays six channels,
+// and after the reset two.
+//
+// Usage: test_mpv_channels <mixed.ac3> [stereo.mp2]
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QPair>
 #include <clocale>
 #include <cstdio>
 #include <mpv/client.h>
@@ -89,6 +99,55 @@ int countAoInits(const QString& file, const QString& channels)
   return inits;
 }
 
+//! Channel count of mpv's audio output, -1 while there is none.
+int outChannels(mpv_handle* m)
+{
+  int64_t n = -1;
+  if (mpv_get_property(m, "audio-out-params/channel-count", MPV_FORMAT_INT64, &n) < 0) return -1;
+  return int(n);
+}
+
+//! Run the event loop until the output has `want` channels or `sec` passed;
+//! returns the last count seen.
+int waitForChannels(mpv_handle* m, int want, double sec)
+{
+  QElapsedTimer t;
+  t.start();
+  int n = outChannels(m);
+  while (n != want && t.elapsed() < sec * 1000) {
+    mpv_wait_event(m, 0.05);
+    n = outChannels(m);
+  }
+  return n;
+}
+
+//! Stereo MP2 opened with 5.1 pinned, then the pin taken off while it plays.
+//! Returns {channels with the pin, channels after the reset}.
+QPair<int, int> pinThenReset(const QString& file)
+{
+  mpv_handle* m = mpv_create();
+  if (!m) return {-1, -1};
+  mpv_set_option_string(m, "vo", "null");
+  mpv_set_option_string(m, "ao", "null");
+  mpv_set_option_string(m, "video", "no");
+  mpv_set_option_string(m, "terminal", "no");
+  mpv_set_option_string(m, "idle", "yes");
+  if (mpv_initialize(m) < 0) { mpv_destroy(m); return {-1, -1}; }
+
+  mpv_set_property_string(m, "audio-channels",
+                          TTMpvWrapper::outputChannelsValue(QStringLiteral("5.1")).toUtf8().constData());
+  const QByteArray path = file.toUtf8();
+  const char* cmd[] = {"loadfile", path.constData(), nullptr};
+  mpv_command(m, cmd);
+  const int pinned = waitForChannels(m, 6, 5.0);
+
+  mpv_set_property_string(m, "audio-channels",
+                          TTMpvWrapper::outputChannelsValue(QString()).toUtf8().constData());
+  const int reset = waitForChannels(m, 2, 5.0);
+  mpv_destroy(m);
+  return {pinned, reset};
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -133,6 +192,20 @@ int main(int argc, char** argv)
         QString("%1 initialisations").arg(loose));
   check(pinned == 1, "pinning the layout leaves a single initialisation",
         QString("%1 initialisations").arg(pinned));
+
+  // --- Part 3: taking the pin off again ------------------------------------
+  check(TTMpvWrapper::outputChannelsValue(QStringLiteral("5.1")) == "5.1", "a pin is passed on");
+  check(TTMpvWrapper::outputChannelsValue(QString()) == "auto-safe",
+        "no pin sets mpv's default, not nothing",
+        TTMpvWrapper::outputChannelsValue(QString()));
+  if (argc > 2 && QFile::exists(argv[2])) {
+    const QPair<int, int> ch = pinThenReset(argv[2]);
+    printf("  stereo MP2: %d output channels with 5.1 pinned, %d after the reset\n", ch.first, ch.second);
+    check(ch.first == 6, "the pin reaches the file (six channels)", QString::number(ch.first));
+    check(ch.second == 2, "the reset reaches the playing file (two channels)", QString::number(ch.second));
+  } else {
+    check(false, "stereo MP2 fixture given", argc > 2 ? argv[2] : "missing argument");
+  }
 
   printf(failures == 0 ? "PASS: all checks\n" : "FAIL: %d check(s)\n", failures);
   return failures == 0 ? 0 : 1;

@@ -1633,7 +1633,8 @@ void TTCutMainWindow::onCutPreviewFinished(TTCutList* cutList)
 {
   TTCutPreview* cutPreview = new TTCutPreview(this);
 
-  cutPreview->initPreview(cutList, mpPreviewOriginalCutList, mpAVData, mPreviewSkipFirst, mPreviewSkipLast);
+  cutPreview->initPreview(cutList, mpPreviewOriginalCutList, mpAVData, mPreviewSkipFirst, mPreviewSkipLast,
+                          mpAVData->previewClipResults());
   cutPreview->exec();
 
   delete cutPreview;

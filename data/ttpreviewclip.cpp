@@ -15,6 +15,7 @@
 #include "ttpreviewclip.h"
 
 #include "../avstream/ttavstream.h"
+#include "../avstream/ttavtypes.h"
 #include "../avstream/ttcommon.h"
 #include "../avstream/ttesinfo.h"
 #include "../avstream/tth26xvideostream.h"
@@ -33,6 +34,8 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+
+#include <algorithm>
 #include <QFileInfo>
 #include <QStringList>
 #include <QTime>
@@ -210,30 +213,155 @@ void report(const TTPreviewProgressFn& progress, TTPreviewStage stage)
   if (progress) progress(stage);
 }
 
-// Subtitle track 0 for a rebuilt clip, the way TTCutPreviewTask cuts it for
-// the original clips: the dialog loads preview_<n>.srt by name, and without
-// this the rebuilt clip played the old range's subtitles.
-void rebuildClipSubtitle(TTAVData* avData, const TTPreviewSource& src,
-                         const QList<QPair<double, double>>& videoKeepList, int fileIndex)
+} // namespace
+
+/**
+ * Intermediate audio file of one track of one clip
+ */
+QString ttPreviewAudioFileName(int fileIndex, int track, const QString& ext)
 {
-  if (src.avItem->subtitleCount() == 0) return;
-  avData->cutSubtitleTracks(src.avItem, {0}, videoKeepList,
-      [fileIndex](int) { return TTCutPreviewTask::createPreviewFileName(fileIndex, "srt"); },
-      [](int, const QString&, const QString&, bool) {});
+  const QString name = QString("preview_%1_a%2.%3")
+      .arg(fileIndex, 3, 10, QChar('0')).arg(track + 1).arg(ext);
+  return QFileInfo(QDir(TTSettings::instance()->tempDirPath()), name).absoluteFilePath();
 }
 
-} // namespace
+/**
+ * mpv audio track id of a list track in a clip
+ */
+int ttPreviewMpvAudioId(const TTPreviewClipResult& result, int listTrack)
+{
+  const int pos = result.audioTracks.indexOf(listTrack);
+  return pos < 0 ? -1 : pos + 1;
+}
+
+/**
+ * Track lists of a clip against what the audio cut and the muxer did
+ */
+void ttReconcilePreviewTracks(TTPreviewClipResult& result, int trackCount,
+                              const QStringList& cutFiles, const QStringList& droppedInputs)
+{
+  QVector<int> kept;
+  for (int i = 0; i < result.audioTracks.size(); i++) {
+    const QString file = i < cutFiles.size() ? cutFiles.at(i) : QString();
+    const bool dropped = !file.isEmpty() && std::any_of(droppedInputs.cbegin(), droppedInputs.cend(),
+        [&file](const QString& d) { return d.startsWith(file + QStringLiteral(": ")); });
+    if (dropped) result.failedTracks << result.audioTracks.at(i);
+    else         kept << result.audioTracks.at(i);
+  }
+  result.audioTracks = kept;
+
+  for (int t = 0; t < trackCount; t++)
+    if (!result.audioTracks.contains(t) && !result.failedTracks.contains(t))
+      result.failedTracks << t;
+  std::sort(result.failedTracks.begin(), result.failedTracks.end());
+}
+
+/**
+ * Subtitle, every audio track, mux - shared by all four clip producers
+ */
+TTPreviewClipResult ttFinishPreviewClip(TTAVData* avData, TTCutList* clipCutList,
+                                        const TTPreviewSource& src, const QString& videoFile,
+                                        int fileIndex, const QVector<int>& displayOrder,
+                                        const TTPreviewProgressFn& progress,
+                                        const std::function<bool()>& shouldAbort)
+{
+  TTPreviewClipResult result;
+  if (avData == nullptr || !src.isValid() || src.avItem == nullptr) {
+    result.error = QStringLiteral("no source for the preview clip");
+    return result;
+  }
+
+  const QString outputFile = TTCutPreviewTask::createPreviewFileName(fileIndex, "mkv");
+  const auto videoKeepList = avData->buildVideoKeepList(clipCutList, src.frameRate);
+
+  // Subtitle track 0: the dialog loads preview_<n>.srt by name and passes only
+  // one --sub-file, so only the first track is cut.
+  if (src.avItem->subtitleCount() > 0) {
+    avData->cutSubtitleTracks(src.avItem, {0}, videoKeepList,
+        [fileIndex](int) { return TTCutPreviewTask::createPreviewFileName(fileIndex, "srt"); },
+        [](int, const QString&, const QString&, bool) {});
+  }
+
+  // Every audio track, through the spine every final cut uses (extra-frame
+  // correction, per-track effective delay, frame snapping with feed-forward
+  // drift, acmod normalization). It goes on with the next track after a
+  // failed one; a failed track is left out of the clip instead of failing it,
+  // and the dialog says so. Until 2026-11-28 only track 0 was cut, and its
+  // failure was a silent clip in three of the four producers and a failed
+  // preview in the fourth.
+  QStringList producedFiles;   // every path the cut wrote to, for the cleanup
+  QStringList cutAudioFiles;   // the ones that go into the mux, in track order
+  if (src.avItem->audioCount() > 0) {
+    report(progress, TTPreviewStage::CutAudio);
+    avData->cutAudioTracks(src.avItem, videoKeepList, TTSettings::instance()->normalizeAcmod(),
+        [fileIndex](int trk, const QString& ext) { return ttPreviewAudioFileName(fileIndex, trk, ext); },
+        [&](int trk, const QString& path, const QString&, bool ok) {
+          producedFiles << path;
+          if (ok) {
+            result.audioTracks << trk;
+            cutAudioFiles << path;
+          } else {
+            result.failedTracks << trk;
+          }
+        },
+        {}, nullptr, shouldAbort);
+
+    // A cancel during the audio copy leaves partial files (TTAudioCutter::cut
+    // still finalizes the container). Leaving before the mux is what keeps a
+    // truncated track out of a clip that would then look complete.
+    if (shouldAbort && shouldAbort()) {
+      for (const QString& f : producedFiles) QFile::remove(f);
+      QFile::remove(outputFile);
+      result.aborted = true;
+      return result;
+    }
+    result.failureReasons = avData->audioCutFailureReasons();
+  }
+  // A track the cut skipped without a word is missing from the clip too.
+  ttReconcilePreviewTracks(result, src.avItem->audioCount(), cutAudioFiles, {});
+
+  report(progress, TTPreviewStage::Mux);
+
+  const bool isMpeg2 = (src.vStream->streamType() == TTAVTypes::mpeg2_demuxed_video);
+  if (isMpeg2 && cutAudioFiles.isEmpty()) {
+    // No audio left: the .m2v becomes the clip. QFile::rename() does not
+    // overwrite, so the previous clip has to go first - otherwise a rebuild
+    // "succeeds" while the player keeps loading the old file.
+    QFile::remove(outputFile);
+    if (!QFile::rename(videoFile, outputFile)) {
+      result.error = QString("could not rename %1 to %2").arg(videoFile, outputFile);
+      return result;
+    }
+  } else {
+    TTMkvMergeProvider mux;
+    ttConfigurePreviewMux(mux, src, displayOrder);
+    const bool muxed = mux.mux(outputFile, videoFile, cutAudioFiles, QStringList());
+    for (const QString& f : producedFiles) QFile::remove(f);
+    if (!muxed) {
+      QFile::remove(outputFile);
+      result.error = mux.lastError();
+      return result;
+    }
+    // setRequireAllInputs(false) lets the muxer skip an audio file it cannot
+    // use; the clip then has one stream less than the cut reported.
+    ttReconcilePreviewTracks(result, src.avItem->audioCount(), cutAudioFiles, mux.droppedInputs());
+  }
+
+  result.ok = true;
+  return result;
+}
 
 /**
  * Rebuild one MPEG-2 preview clip
  */
-bool ttRebuildMpeg2PreviewClip(TTAVData* avData, TTCutList* clipCutList, int fileIndex,
-                               const TTPreviewProgressFn& progress)
+TTPreviewClipResult ttRebuildMpeg2PreviewClip(TTAVData* avData, TTCutList* clipCutList,
+                                              int fileIndex, const TTPreviewProgressFn& progress)
 {
-  if (avData == nullptr) return false;
+  TTPreviewClipResult failed;
+  if (avData == nullptr) return failed;
 
   const TTPreviewSource src = ttResolvePreviewSource(clipCutList);
-  if (!src.isValid()) return false;
+  if (!src.isValid()) return failed;
 
   report(progress, TTPreviewStage::CutVideo);
 
@@ -250,79 +378,43 @@ bool ttRebuildMpeg2PreviewClip(TTAVData* avData, TTCutList* clipCutList, int fil
     TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
         QString("Rebuild: MPEG-2 video cut failed: %1").arg(e.getMessage()));
     QFile::remove(videoFile);
-    return false;
+    failed.error = e.getMessage();
+    return failed;
   }
 
-  const auto videoKeepList = avData->buildVideoKeepList(clipCutList, src.vStream->frameRate());
-  rebuildClipSubtitle(avData, src, videoKeepList, fileIndex);
+  const TTPreviewClipResult result =
+      ttFinishPreviewClip(avData, clipCutList, src, videoFile, fileIndex, {}, progress);
+  if (!result.ok)
+    TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
+        QString("Rebuild: preview clip %1 not written: %2").arg(fileIndex).arg(result.error));
+  else if (TTSettings::instance()->logCutPipeline())
+    qDebug() << "Rebuild MPEG-2 preview (MKV):"
+             << TTCutPreviewTask::createPreviewFileName(fileIndex, "mkv");
 
-  // --- Cut audio ---
-  QStringList cutAudioFiles;
-  if (src.hasAudio) {
-    report(progress, TTPreviewStage::CutAudio);
-
-    // Cut the first audio track for preview (consolidated onto cutAudioTracks).
-    const bool normalizeAcmod = TTSettings::instance()->normalizeAcmod();
-    avData->cutAudioTracks(src.avItem, {0}, videoKeepList, normalizeAcmod,
-        [&](int, const QString& ext) {
-          return TTCutPreviewTask::createPreviewFileName(fileIndex, ext);
-        },
-        [&](int, const QString& path, const QString&, bool ok) {
-          if (ok) cutAudioFiles.append(path);
-        });
-  }
-
-  report(progress, TTPreviewStage::Mux);
-
-  // --- Mux to MKV ---
-  const QString outputFile = TTCutPreviewTask::createPreviewFileName(fileIndex, "mkv");
-  if (src.hasAudio && !cutAudioFiles.isEmpty()) {
-    TTMkvMergeProvider mkvProv;
-    ttConfigurePreviewMux(mkvProv, src);
-    if (!mkvProv.mux(outputFile, videoFile, cutAudioFiles, QStringList())) {
-      TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
-          QString("Rebuild: preview mux failed: %1").arg(mkvProv.lastError()));
-      return false;
-    }
-  } else {
-    // No audio - just rename the video file to the output. QFile::rename()
-    // does not overwrite: the previous clip has to go first, or the rebuild
-    // "succeeds" while the player keeps loading the old file.
-    QFile::remove(outputFile);
-    if (!QFile::rename(videoFile, outputFile)) {
-      TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
-          QString("Rebuild: could not rename %1 to %2").arg(videoFile, outputFile));
-      return false;
-    }
-  }
-
-  if (TTSettings::instance()->logCutPipeline())
-      qDebug() << "Rebuild MPEG-2 preview (MKV):" << outputFile;
-
-  return true;
+  return result;
 }
 
 /**
  * Rebuild one H.264/H.265 preview clip
  */
-bool ttRebuildSmartCutPreviewClip(TTAVData* avData, TTCutList* clipCutList, int fileIndex,
-                                  const TTPreviewProgressFn& progress)
+TTPreviewClipResult ttRebuildSmartCutPreviewClip(TTAVData* avData, TTCutList* clipCutList,
+                                                 int fileIndex, const TTPreviewProgressFn& progress)
 {
-  if (avData == nullptr) return false;
+  TTPreviewClipResult failed;
+  if (avData == nullptr) return failed;
 
   const TTPreviewSource src = ttResolvePreviewSource(clipCutList);
-  if (!src.isValid()) return false;
-
-  const double frameRate = src.frameRate;
+  if (!src.isValid()) return failed;
 
   report(progress, TTPreviewStage::SmartCutVideo);
 
   // --- Smart Cut video ---
   TTESSmartCut smartCut;
-  if (!smartCut.initialize(src.sourceFile, frameRate)) {
+  if (!smartCut.initialize(src.sourceFile, src.frameRate)) {
     TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
         QString("Rebuild: Smart Cut init failed: %1").arg(smartCut.lastError()));
-    return false;
+    failed.error = smartCut.lastError();
+    return failed;
   }
 
   const int mapEntries = ttApplyPreviewEncoderSettings(smartCut, src);
@@ -337,53 +429,16 @@ bool ttRebuildSmartCutPreviewClip(TTAVData* avData, TTCutList* clipCutList, int 
   if (!smartCut.smartCutFrames(tempVideoFile, cutFrames)) {
     TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
         QString("Rebuild: Smart Cut failed: %1").arg(smartCut.lastError()));
-    return false;
+    failed.error = smartCut.lastError();
+    return failed;
   }
 
-  report(progress, TTPreviewStage::CutAudio);
-
-  // --- Cut audio ---
-  //
-  // Through cutAudioTracks, the same spine every final cut uses: extra-frame
-  // correction in the keep list, per-track delay, audio-frame snapping with
-  // feed-forward drift, AC3 acmod normalization. Until 2026-09-22 this path
-  // open-coded a raw keep list and the three-argument TTAudioCutter::cut, and
-  // a rebuilt clip could therefore sound different from the one it replaced -
-  // measured on an AC3 that switches channel mode: the rebuild carried the
-  // switch into the clip, the preview task's clip did not.
-  const auto videoKeepList = avData->buildVideoKeepList(clipCutList, frameRate);
-  rebuildClipSubtitle(avData, src, videoKeepList, fileIndex);
-
-  QStringList cutAudioFiles;
-  if (src.hasAudio) {
-    avData->cutAudioTracks(src.avItem, {0}, videoKeepList,
-        TTSettings::instance()->normalizeAcmod(),
-        [&](int, const QString& ext) {
-          return QString("%1/preview_audio_temp.%2")
-              .arg(TTSettings::instance()->tempDirPath()).arg(ext);
-        },
-        [&](int, const QString& path, const QString&, bool ok) {
-          if (ok) cutAudioFiles.append(path);
-        });
-  }
-
-  report(progress, TTPreviewStage::Mux);
-
-  // --- Mux to MKV ---
-  const QString outputFile = TTCutPreviewTask::createPreviewFileName(fileIndex, "mkv");
-
-  TTMkvMergeProvider mkvProvider;
-  ttConfigurePreviewMux(mkvProvider, src, smartCut.outputDisplayOrder());
-  const bool muxed = mkvProvider.mux(outputFile, tempVideoFile, cutAudioFiles, QStringList());
-  if (!muxed)
-    TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
-        QString("Rebuild: preview mux failed: %1").arg(mkvProvider.lastError()));
-
-  // Clean up temp files
+  const TTPreviewClipResult result = ttFinishPreviewClip(avData, clipCutList, src, tempVideoFile,
+      fileIndex, smartCut.outputDisplayOrder(), progress);
   QFile::remove(tempVideoFile);
-  for (const QString& f : cutAudioFiles) {
-    QFile::remove(f);
-  }
+  if (!result.ok)
+    TTMessageLogger::getInstance()->warningMsg(__FILE__, __LINE__,
+        QString("Rebuild: preview mux failed: %1").arg(result.error));
 
-  return muxed;
+  return result;
 }

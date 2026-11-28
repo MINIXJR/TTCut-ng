@@ -24,8 +24,11 @@
 
 #include "../common/ttcut.h"
 #include "../data/ttcutlist.h"
+#include "../data/ttpreviewclip.h"
 
 class TTAVData;
+class TTAVItem;
+class TTAudioItem;
 class QProgressDialog;
 class QVBoxLayout;
 class QHBoxLayout;
@@ -48,7 +51,16 @@ public:
 	explicit TTCutPreview(QWidget* parent = 0, int prevW = 640, int prevH = 480);
 	~TTCutPreview();
 
-	void initPreview(TTCutList* previewCutList, TTCutList* originalCutList, TTAVData* avData = nullptr, bool skipFirst = false, bool skipLast = false);
+	void initPreview(TTCutList* previewCutList, TTCutList* originalCutList, TTAVData* avData = nullptr,
+	                 bool skipFirst = false, bool skipLast = false,
+	                 const QVector<TTPreviewClipResult>& clipResults = {});
+
+	//! Text of an audio track in the track selection and the hint:
+	//! "<number>: <language> <codec>", plus " – <name>" when the track has one.
+	static QString trackLabel(int listTrack, const TTAudioItem& track);
+	//! Hint for a clip whose cut lost tracks: names every list track that
+	//! could not be cut; empty when the clip has them all (or is unknown).
+	QString missingTrackHint(int clipIndex) const;
 
 protected:
 	void closeEvent(QCloseEvent* event);
@@ -66,6 +78,7 @@ protected slots:
 	void onNextCut();
 	void onBurstShift();
 	void onAspectJump();
+	void onAudioTrackChanged(int index);
 
 private:
   TTMpvWrapper*  mPlayer;
@@ -101,6 +114,18 @@ private:
     //! render widget has never been painted and mpv has no render target yet.
     bool mInitialLoadPending = true;
 
+    // Audio track selection (controls row, hidden for a single track) and
+    // the hint row naming tracks a clip lacks (own grid row, hidden when
+    // empty). mSelectedTrack is an audio-list index, kept for the lifetime of
+    // the dialog; every dialog starts on the top track.
+    QComboBox*   cbAudioTrack;
+    QLabel*      lblMissingTrack;
+    int          mSelectedTrack = 0;
+
+    //! What each clip carries (index = clip): which audio-list tracks are in
+    //! it and which could not be cut. A rebuild replaces its clip's entry.
+    QVector<TTPreviewClipResult> mClipResults;
+
     //! Clip behind a combo entry: the combo omits the first clip when
     //! skipFirst was set, so every clip-based lookup - checks, rebuild, file
     //! name - goes through this one mapping.
@@ -117,6 +142,11 @@ private:
     void checkBurstForCurrentCut(int clipIndex);
     void configureBurstShiftButton(bool isCutOut);
     void checkAspectForCurrentCut(int clipIndex);
+    //! Tell the player which of the clip's audio streams plays the selected
+    //! track, and show or hide the hint row for the clip.
+    void applyAudioTrack(int clipIndex);
+    //! The audio item of the preview's source, nullptr when there is none.
+    const TTAVItem* sourceItem() const;
     void updateHintRowSpace();
     void setBurstMessage(const QString& message, bool resolved);
     void setAspectMessage(const QString& message, bool resolved);

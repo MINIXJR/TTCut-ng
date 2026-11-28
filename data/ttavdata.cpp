@@ -1592,6 +1592,11 @@ void TTAVData::onCutPreviewFinished(TTCutList* cutList)
 	emit cutPreviewFinished(cutList);
 }
 
+QVector<TTPreviewClipResult> TTAVData::previewClipResults() const
+{
+  return cutPreviewTask != nullptr ? cutPreviewTask->clipResults() : QVector<TTPreviewClipResult>();
+}
+
 //! Cut preview aborted by user
 void TTAVData::onCutPreviewAborted()
 {
@@ -2907,7 +2912,7 @@ QList<QPair<int,int>> TTAVData::audioGapFrameRanges(double frameRate) const
 // the extra-frame correction; otherwise threshold checks land on different
 // audio frames and produce inconsistent warnings.
 // *****************************************************************************
-TTAVData::CutBurstInfo TTAVData::detectCutOutBurst(const TTCutItem& item) const
+TTAVData::CutBurstInfo TTAVData::detectCutOutBurst(const TTCutItem& item, int audioTrack) const
 {
   CutBurstInfo info;
 
@@ -2919,14 +2924,14 @@ TTAVData::CutBurstInfo TTAVData::detectCutOutBurst(const TTCutItem& item) const
   if (minDelta <= 0) return info;
 
   TTAVItem* avItem = item.avDataItem();
-  if (!avItem || avItem->audioCount() == 0) return info;
+  if (!avItem || audioTrack < 0 || audioTrack >= avItem->audioCount()) return info;
 
   TTVideoStream* vStream = avItem->videoStream();
   if (!vStream) return info;
   double frameRate = vStream->frameRate();
   if (frameRate <= 0) return info;
 
-  QString audioFile = avItem->audioStreamAt(0)->filePath();
+  QString audioFile = avItem->audioStreamAt(audioTrack)->filePath();
 
   int extraOut = countExtraFramesBefore(item.cutOutIndex() + 1);
   double cutOutTime = (item.cutOutIndex() + 1 - extraOut) / frameRate;
@@ -3388,7 +3393,7 @@ void TTAVData::cutSubtitleTracks(
   }
 }
 
-TTAVData::CutBurstInfo TTAVData::detectCutInBurst(const TTCutItem& item) const
+TTAVData::CutBurstInfo TTAVData::detectCutInBurst(const TTCutItem& item, int audioTrack) const
 {
   CutBurstInfo info;
 
@@ -3397,14 +3402,14 @@ TTAVData::CutBurstInfo TTAVData::detectCutInBurst(const TTCutItem& item) const
   if (minDelta <= 0) return info;
 
   TTAVItem* avItem = item.avDataItem();
-  if (!avItem || avItem->audioCount() == 0) return info;
+  if (!avItem || audioTrack < 0 || audioTrack >= avItem->audioCount()) return info;
 
   TTVideoStream* vStream = avItem->videoStream();
   if (!vStream) return info;
   double frameRate = vStream->frameRate();
   if (frameRate <= 0) return info;
 
-  QString audioFile = avItem->audioStreamAt(0)->filePath();
+  QString audioFile = avItem->audioStreamAt(audioTrack)->filePath();
 
   int extraIn = countExtraFramesBefore(item.cutInIndex());
   double cutInTime = (item.cutInIndex() - extraIn) / frameRate;

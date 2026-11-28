@@ -33,6 +33,7 @@
 
 #include <QMessageBox>
 #include "ttcutprojectdata.h"
+#include "ttpreviewclip.h"
 
 class TTThreadTaskPool;
 class TTThreadTask;
@@ -484,8 +485,11 @@ class TTAVData : public QObject
       double burstDb  = 0.0;
       double contextDb = 0.0;
     };
-    // Detect audio bursts at cut boundaries using extra-frame-corrected probe times.
-    CutBurstInfo detectCutOutBurst(const TTCutItem& item) const;
+    // Detect audio bursts at cut boundaries using extra-frame-corrected probe
+    // times, on audio track \a audioTrack of the cut's item (the preview dialog
+    // passes the track it plays; the cut list and the final-cut warning use 0).
+    // A track the item does not have reports nothing.
+    CutBurstInfo detectCutOutBurst(const TTCutItem& item, int audioTrack = 0) const;
     // Findings at cut edges that the user may want to fix before cutting:
     // audio bursts (only for cuts with audio) and MPEG-2 aspect changes
     // (ttAnalyzeAspectWindow), one line per finding. Pure - no dialog, no log.
@@ -501,7 +505,12 @@ class TTAVData : public QObject
     // and keeps the result. Returns false only when the user discards.
     bool confirmUnrewrittenFrames(const QList<int>& sourceFrames, double frameRate);
 
-    CutBurstInfo detectCutInBurst(const TTCutItem& item)  const;
+    CutBurstInfo detectCutInBurst(const TTCutItem& item, int audioTrack = 0)  const;
+
+    //! Per-clip result of the last preview run (index = clip): the audio-list
+    //! tracks each clip carries and those that could not be cut. Empty when
+    //! no preview task exists; valid until the next preview starts.
+    QVector<TTPreviewClipResult> previewClipResults() const;
 
     // Audio-cut plan with audio-frame-boundary snapping and feed-forward drift
     // compensation. keepList holds (startTime, endTime) pairs in seconds whose

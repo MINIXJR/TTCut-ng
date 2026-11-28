@@ -52,6 +52,8 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QHash>
+#include <QRegularExpression>
 #include <QTimer>
 
 #include <cstdio>
@@ -104,9 +106,10 @@ struct StreamInfo {
 };
 
 struct ClipInfo {
-  bool       ok = false;
-  StreamInfo video;
-  StreamInfo audio;
+  bool              ok = false;
+  StreamInfo        video;
+  StreamInfo        audio;          //!< first audio stream (= audioStreams.value(0))
+  QList<StreamInfo> audioStreams;   //!< every audio stream, in container order
 };
 
 //! Read one MKV into per-stream packet lists. Container-level fields are never
@@ -120,7 +123,12 @@ ClipInfo probeClip(const QString& path)
   if (avformat_find_stream_info(fmt, nullptr) < 0) { avformat_close_input(&fmt); return info; }
 
   int videoIdx = -1;
-  int audioIdx = -1;
+  // Container stream index -> position in info.audioStreams, and one decoder
+  // per audio stream: the per-frame channel count is only visible after
+  // decoding. An AC3 stream can change acmod per frame, and codecpar keeps
+  // reporting the first frame's layout.
+  QHash<int, int> audioPos;
+  QList<AVCodecContext*> adecs;
   for (unsigned i = 0; i < fmt->nb_streams; i++) {
     AVStream* st = fmt->streams[i];
     if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && videoIdx < 0) {
@@ -131,37 +139,35 @@ ClipInfo probeClip(const QString& path)
       info.video.height  = st->codecpar->height;
       if (st->duration > 0)
         info.video.durationSec = st->duration * av_q2d(st->time_base);
-    } else if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && audioIdx < 0) {
-      audioIdx = static_cast<int>(i);
-      info.audio.ok         = true;
-      info.audio.codecId    = st->codecpar->codec_id;
-      info.audio.channels   = st->codecpar->ch_layout.nb_channels;
-      info.audio.sampleRate = st->codecpar->sample_rate;
+    } else if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+      StreamInfo a;
+      a.ok         = true;
+      a.codecId    = st->codecpar->codec_id;
+      a.channels   = st->codecpar->ch_layout.nb_channels;
+      a.sampleRate = st->codecpar->sample_rate;
       if (st->duration > 0)
-        info.audio.durationSec = st->duration * av_q2d(st->time_base);
-    }
-  }
+        a.durationSec = st->duration * av_q2d(st->time_base);
+      audioPos.insert(static_cast<int>(i), info.audioStreams.size());
+      info.audioStreams.append(a);
 
-  // Decoder for the audio stream: the per-frame channel count is only visible
-  // after decoding. An AC3 stream can change acmod per frame, and codecpar
-  // keeps reporting the first frame's layout.
-  AVCodecContext* adec = nullptr;
-  if (audioIdx >= 0) {
-    const AVCodec* dec = avcodec_find_decoder(fmt->streams[audioIdx]->codecpar->codec_id);
-    if (dec != nullptr) {
-      adec = avcodec_alloc_context3(dec);
-      if (adec != nullptr) {
-        avcodec_parameters_to_context(adec, fmt->streams[audioIdx]->codecpar);
-        if (avcodec_open2(adec, dec, nullptr) < 0) { avcodec_free_context(&adec); }
+      AVCodecContext* adec = nullptr;
+      if (const AVCodec* dec = avcodec_find_decoder(st->codecpar->codec_id)) {
+        adec = avcodec_alloc_context3(dec);
+        if (adec != nullptr) {
+          avcodec_parameters_to_context(adec, st->codecpar);
+          if (avcodec_open2(adec, dec, nullptr) < 0) avcodec_free_context(&adec);
+        }
       }
+      adecs.append(adec);
     }
   }
   AVFrame* aframe = av_frame_alloc();
 
   AVPacket* pkt = av_packet_alloc();
   while (av_read_frame(fmt, pkt) >= 0) {
+    const int apos = audioPos.value(pkt->stream_index, -1);
     StreamInfo* target = (pkt->stream_index == videoIdx) ? &info.video
-                       : (pkt->stream_index == audioIdx) ? &info.audio
+                       : (apos >= 0) ? &info.audioStreams[apos]
                        : nullptr;
     if (target != nullptr) {
       Packet p;
@@ -175,12 +181,13 @@ ClipInfo probeClip(const QString& path)
       target->packets.append(p);
     }
 
-    if (adec != nullptr && pkt->stream_index == audioIdx && aframe != nullptr) {
+    AVCodecContext* adec = (apos >= 0) ? adecs[apos] : nullptr;
+    if (adec != nullptr && aframe != nullptr) {
       if (avcodec_send_packet(adec, pkt) >= 0) {
         while (avcodec_receive_frame(adec, aframe) == 0) {
           const int nch = aframe->ch_layout.nb_channels;
-          if (info.audio.channelRuns.isEmpty() || info.audio.channelRuns.last() != nch)
-            info.audio.channelRuns.append(nch);
+          QList<int>& runs = info.audioStreams[apos].channelRuns;
+          if (runs.isEmpty() || runs.last() != nch) runs.append(nch);
           av_frame_unref(aframe);
         }
       }
@@ -189,9 +196,11 @@ ClipInfo probeClip(const QString& path)
   }
   av_packet_free(&pkt);
   av_frame_free(&aframe);
-  if (adec != nullptr) avcodec_free_context(&adec);
+  for (AVCodecContext* adec : adecs)
+    if (adec != nullptr) avcodec_free_context(&adec);
   avformat_close_input(&fmt);
 
+  info.audio = info.audioStreams.value(0);
   info.ok = true;
   return info;
 }
@@ -446,6 +455,20 @@ int main(int argc, char* argv[])
   aStream->createHeaderList();
   avItem->appendAudioEntry(aStream);
 
+  // PREVIEW_CLIP_SECOND_AUDIO=<audio-es>: a second track on the same item, so
+  // the run covers a clip with two audio streams. The same file twice is
+  // fine - and for MPEG-2 it is the case that matters, two tracks with one
+  // suffix whose intermediate files must not collide.
+  const QString secondAudio = qEnvironmentVariable("PREVIEW_CLIP_SECOND_AUDIO");
+  if (!secondAudio.isEmpty()) {
+    TTAudioType    aType2(secondAudio);
+    TTAudioStream* aStream2 = aType2.createAudioStream();
+    if (aStream2 == nullptr) return fail("could not create the second audio stream");
+    aStream2->createHeaderList();
+    avItem->appendAudioEntry(aStream2);
+    printf("second audio track: %s\n", qPrintable(secondAudio));
+  }
+
   // A non-zero per-track delay, so the run covers it. The rebuild used to drop
   // it (the three-argument TTAudioCutter::cut never sees a delay), which made a
   // rebuilt clip's audio sit at a different offset than the clip it replaced.
@@ -520,10 +543,10 @@ int main(int argc, char* argv[])
   ttBuildClipCutList(previewList, clipIndex, &clip);
   if (clip.count() != 2) return fail("the transition clip was not built from two entries");
 
-  const bool rebuilt = isMpeg2
+  const TTPreviewClipResult rebuilt = isMpeg2
       ? ttRebuildMpeg2PreviewClip(&avData, &clip, fileIndex)
       : ttRebuildSmartCutPreviewClip(&avData, &clip, fileIndex);
-  if (!rebuilt) return fail("the rebuild reported a failure");
+  if (!rebuilt.ok) return fail("the rebuild reported a failure: " + rebuilt.error);
 
   const ClipInfo fromTask    = probeClip(keptTaskClip);
   const ClipInfo fromRebuild = probeClip(taskClip);
@@ -542,8 +565,34 @@ int main(int argc, char* argv[])
   if (isMpeg2)
     printf("  video payload not compared (MPEG-2 re-encoder is not reproducible)\n");
 
-  if (!compareAudio(fromTask.audio, fromRebuild.audio, clip.count()))
-    return 1;
+  // Task and rebuild carry the same tracks, and each one cut the same way.
+  if (fromTask.audioStreams.size() != fromRebuild.audioStreams.size())
+    return fail(QString("audio streams: task %1, rebuild %2")
+                    .arg(fromTask.audioStreams.size()).arg(fromRebuild.audioStreams.size()));
+  for (int t = 0; t < fromTask.audioStreams.size(); t++) {
+    if (!compareAudio(fromTask.audioStreams[t], fromRebuild.audioStreams[t], clip.count()))
+      return fail(QString("audio stream %1 differs between task and rebuild").arg(t));
+  }
+
+  // Every audio track of the item is in the rebuilt clip, in list order, and
+  // its intermediates are gone.
+  {
+    QVector<int> expected;
+    for (int t = 0; t < avItem->audioCount(); t++) expected << t;
+    if (rebuilt.audioTracks != expected || !rebuilt.failedTracks.isEmpty())
+      return fail(QString("rebuild: audioTracks %1 failedTracks %2, expected all %3 track(s)")
+                      .arg(rebuilt.audioTracks.size()).arg(rebuilt.failedTracks.size())
+                      .arg(expected.size()));
+    if (fromRebuild.audioStreams.size() != expected.size())
+      return fail(QString("rebuild: %1 audio stream(s) in the clip, expected %2")
+                      .arg(fromRebuild.audioStreams.size()).arg(expected.size()));
+    const QStringList leftovers = QDir(tempDir).entryList(QDir::Files)
+        .filter(QRegularExpression("^preview_\\d{3}_a\\d+\\."));
+    if (!leftovers.isEmpty())
+      return fail("rebuild left audio intermediates: " + leftovers.join(", "));
+    printf("  rebuild: %d audio stream(s), list order, no intermediates left\n",
+           static_cast<int>(expected.size()));
+  }
 
   // A rebuild whose mux fails must say so. It returned true regardless until
   // code-audit run 7, and the dialog then loaded a clip that was never
@@ -552,12 +601,38 @@ int main(int argc, char* argv[])
   {
     QFile::remove(taskClip);
     if (!QDir().mkpath(taskClip)) return fail("could not block the clip path");
-    const bool blocked = isMpeg2
+    const TTPreviewClipResult blocked = isMpeg2
         ? ttRebuildMpeg2PreviewClip(&avData, &clip, fileIndex)
         : ttRebuildSmartCutPreviewClip(&avData, &clip, fileIndex);
     QDir(taskClip).removeRecursively();
-    if (blocked) return fail("the rebuild reported success although its mux failed");
+    if (blocked.ok) return fail("the rebuild reported success although its mux failed");
+    if (blocked.aborted) return fail("a failing mux was reported as a cancel");
     printf("  rebuild with a failing mux: reported as failed\n");
+  }
+
+  // PREVIEW_CLIP_AUDIO_NOREAD=1: rebuild with the audio source unreadable.
+  // Until 2026-11-28 both rebuilds returned true with a silent clip and the
+  // dialog never learned why (reproduced on the Tux fixtures). Now the track
+  // is reported as failed and the clip is still made. Takes the read
+  // permission off <audio-es> itself - pass a copy, not a fixture.
+  if (qgetenv("PREVIEW_CLIP_AUDIO_NOREAD") == "1") {
+    if (!QFile::setPermissions(audioFile, QFileDevice::WriteOwner))
+      return fail("could not take the read permission off the audio");
+    const TTPreviewClipResult r = isMpeg2
+        ? ttRebuildMpeg2PreviewClip(&avData, &clip, fileIndex)
+        : ttRebuildSmartCutPreviewClip(&avData, &clip, fileIndex);
+    QFile::setPermissions(audioFile, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    const ClipInfo noAudio = probeClip(taskClip);
+    if (!r.ok)                              return fail("noread: the clip was not made: " + r.error);
+    if (!r.audioTracks.isEmpty())           return fail("noread: the unreadable track is listed as in the clip");
+    if (r.failedTracks != QVector<int>{0})  return fail("noread: track 0 is not listed as failed");
+    if (r.failureReasons.isEmpty())         return fail("noread: no failure reason for the track");
+    if (!noAudio.ok)                        return fail("noread: the clip cannot be read");
+    if (!noAudio.audioStreams.isEmpty())    return fail("noread: the clip carries an audio stream");
+    printf("  rebuild with unreadable audio: clip made, track 0 failed (%s)\n",
+           qPrintable(r.failureReasons.join(" | ")));
+    printf("PASS: unreadable audio track reported, clip made without it\n");
+    return 0;
   }
 
   // PREVIEW_CLIP_KEEP=1 skips the cleanup check so the produced clips stay on

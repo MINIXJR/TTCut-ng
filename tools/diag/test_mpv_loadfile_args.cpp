@@ -11,7 +11,7 @@
 // double quote and a bracket in its path and expects the subtitle track and
 // the pause state to arrive. Prints PASS/FAIL per check.
 //
-// Usage: test_mpv_loadfile_args <video> <subtitle-with-awkward-name.srt>
+// Usage: test_mpv_loadfile_args <video> <subtitle-with-awkward-name.srt> [two-audio.mkv]
 #include <QCoreApplication>
 #include <QFile>
 #include <QStringList>
@@ -99,6 +99,61 @@ int main(int argc, char** argv)
     check(!errorSeen, "no mpv error message while loading");
     check(tracks == "3" && sid == "1", "subtitle track present and selected (tracks=3, sid=1)");
     check(pause == "yes", "pause option after the subtitle path still applied");
+
+    // --- Part 3: a chosen audio track survives the 1x reset --------------
+    // TTMpvWrapper::load() sets the runtime property aid=auto (speed reset)
+    // right before loadfile, then passes the chosen track as a per-file
+    // option. That only works if the per-file option wins over the runtime
+    // value, and if the next file without the option is back to the default
+    // track. Measured here on a clip with two audio streams (gate builds it).
+    if (argc > 3) {
+        const QString twoAudio = argv[3];
+        check(QFile::exists(twoAudio), "two-audio fixture exists");
+        mpv_handle* m3 = mpv_create();
+        mpv_set_option_string(m3, "vo", "null");
+        mpv_set_option_string(m3, "ao", "null");
+        mpv_set_option_string(m3, "idle", "yes");
+        mpv_set_option_string(m3, "terminal", "no");
+        check(mpv_initialize(m3) >= 0, "libmpv initialised (part 3)");
+
+        auto loadAndReadAid = [&](const QStringList& opts) {
+            mpv_set_property_string(m3, "aid", "auto");
+            QStringList cmd = {"loadfile", twoAudio};
+            cmd << opts << "--pause=yes";
+            const QStringList folded = ttMpvLoadfileCommand(cmd);
+            QList<QByteArray> u;
+            for (const QString& s2 : folded) u.append(s2.toUtf8());
+            QVector<const char*> a2;
+            for (const QByteArray& b2 : u) a2.append(b2.constData());
+            a2.append(nullptr);
+            if (mpv_command(m3, a2.data()) < 0) return QStringLiteral("<loadfile rejected>");
+            for (int i = 0; i < 300; ++i) {
+                mpv_event* ev = mpv_wait_event(m3, 0.1);
+                if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+                    char* id = mpv_get_property_string(m3, "current-tracks/audio/id");
+                    const QString r = id ? QString::fromUtf8(id) : QStringLiteral("<none>");
+                    mpv_free(id);
+                    return r;
+                }
+                // A loadfile that replaces the previous file ends that one
+                // first (END_FILE reason=STOP, see playback.md) - not ours.
+                if (ev->event_id == MPV_EVENT_END_FILE &&
+                    static_cast<mpv_event_end_file*>(ev->data)->reason == MPV_END_FILE_REASON_ERROR)
+                    return QStringLiteral("<load error>");
+            }
+            return QStringLiteral("<timeout>");
+        };
+        const QString chosen = loadAndReadAid({"--aid=2"});
+        printf("  per-file --aid=2 after runtime aid=auto: audio id %s\n", qPrintable(chosen));
+        check(chosen == "2", "per-file --aid=2 wins over the runtime aid=auto");
+        const QString none = loadAndReadAid({"--aid=no"});
+        printf("  per-file --aid=no: audio id %s\n", qPrintable(none));
+        check(none == "<none>", "per-file --aid=no plays without audio");
+        const QString next = loadAndReadAid({});
+        printf("  next file without --aid: audio id %s\n", qPrintable(next));
+        check(next == "1", "the next file without --aid is back on the default track");
+        mpv_terminate_destroy(m3);
+    }
 
     printf(fails ? "FAILED (%d)\n" : "ALL PASS\n", fails);
     return fails ? 1 : 0;

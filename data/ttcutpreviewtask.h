@@ -18,6 +18,9 @@
 #include "../common/ttthreadtask.h"
 
 #include <QMutex>
+#include <QVector>
+
+#include "ttpreviewclip.h"
 
 class TTAVData;
 class TTCutList;
@@ -40,6 +43,11 @@ class TTCutPreviewTask : public TTThreadTask
     //! abort handler can decide whether to inform the user with a dialog.
     QString errorMessage() const { return mErrorMessage; }
 
+    //! What each clip of the last run carries (index = clip): its audio-list
+    //! tracks and the ones that could not be cut. Filled on the worker thread
+    //! before finished() is emitted; read on the GUI thread after it.
+    const QVector<TTPreviewClipResult>& clipResults() const { return mClipResults; }
+
   protected:
     void cleanUp() override;
     void operation() override;
@@ -52,8 +60,8 @@ class TTCutPreviewTask : public TTThreadTask
 
   private:
     static TTCutList* createPreviewCutList(TTCutList* cutList);
-    void createH264PreviewClip(TTCutList* cutList, const QString& outputFile,
-                               TTESSmartCut* sharedSmartCut);
+    TTPreviewClipResult createH264PreviewClip(TTCutList* cutList, int fileIndex,
+                                              TTESSmartCut* sharedSmartCut);
     static void removePreviewClipFiles(int clipIndex, const QString& videoExt,
                                 TTCutList* clipCutList, const QString& outputFile);
 
@@ -63,6 +71,7 @@ class TTCutPreviewTask : public TTThreadTask
     TTCutList*         mpPreviewCutList;
     TTCutVideoTask*    cutVideoTask;
     QString            mErrorMessage;
+    QVector<TTPreviewClipResult> mClipResults;
 
     //! Guards mpActiveSmartCut against the worker thread creating,
     //! reassigning or destroying its Smart Cut engine while onUserAbort()

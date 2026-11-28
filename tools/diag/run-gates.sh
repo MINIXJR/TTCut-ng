@@ -154,6 +154,7 @@ aspect_window          unit  120  test_aspect_window
 aspect_hint            unit  300  test_aspect_hint
 preview_clip_index     unit  300  test_preview_clip_index
 preview_window_in_cut  unit  300  test_preview_window_in_cut
+preview_audio_tracks   tux   600  test_preview_audio_tracks
 aspect_autocut         unit  300  -
 exit_cancel            tux   900  test_exit_cancel
 save_suffix            tux   300  test_save_suffix
@@ -245,7 +246,7 @@ mka_interleave         tux   300  test_mka_interleave
 mpeg2cut_abort         tux   3600 test_mpeg2cut_abort
 cutsequence_abort      tux   900  test_cutsequence_abort
 previewcut_abort       tux   3600 test_previewcut_abort
-preview_clip           tux   1200 test_preview_clip
+preview_clip           tux   3600 test_preview_clip
 smartcut_abort         tux   1200 test_smartcut_abort
 encode_tempdir         tux   900  test_mpeg2cut_abort
 pool_crossthread       san   900  -
@@ -295,6 +296,18 @@ cases() {
 make_noise_ac3() {
   ffmpeg -y -v error -f lavfi -i "anoisesrc=d=120:c=pink:r=48000:a=0.3" \
       -af "aformat=channel_layouts=stereo" -c:a ac3 -b:a 448k "$1"
+}
+
+# Two 60 s AC3 tracks for the per-track burst check: a quiet 440 Hz sine
+# (amplitude 0.02, above the -40 dB audibility floor), and the same sine with
+# 60 ms of loud noise right before 20.000 s - the end of a cut at frame 999 of
+# a 50 fps stream.
+make_burst_pair() {
+  ffmpeg -y -v error -f lavfi -i "aevalsrc=0.02*sin(2*PI*440*t)|0.02*sin(2*PI*440*t):d=60:s=48000" \
+      -c:a ac3 -b:a 448k "$1" || return 1
+  ffmpeg -y -v error -f lavfi \
+      -i "aevalsrc=if(between(t\,19.94\,20.0)\,0.9*(2*random(0)-1)\,0.02*sin(2*PI*440*t))|if(between(t\,19.94\,20.0)\,0.9*(2*random(1)-1)\,0.02*sin(2*PI*440*t)):d=60:s=48000" \
+      -c:a ac3 -b:a 448k "$2"
 }
 
 make_mixed_ac3() {
@@ -866,7 +879,10 @@ gate_h264_syntax_golden() {
 gate_acmod_majority()    { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_acmod_majority" "$W/mixed.ac3"; }
 # Playback channel layout: the mapping, plus a live libmpv run on the same
 # mixed-acmod fixture that counts audio-output initialisations.
-gate_mpv_channels()      { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_mpv_channels" "$W/mixed.ac3"; }
+gate_mpv_channels()      { make_mixed_ac3 "$W/mixed.ac3" || exit 1
+  ffmpeg -y -v error -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=10" -ac 2 \
+      -c:a mp2 -b:a 192k "$W/stereo.mp2" || exit 1
+  "$D/test_mpv_channels" "$W/mixed.ac3" "$W/stereo.mp2"; }
 gate_hint_column()       { need "$V264"; make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_hint_column" "$V264" "$W/mixed.ac3" "$W/hint"; }
 gate_aspect_hint() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || exit 1
   read -r A B < "$W/aspect.expect"
@@ -1056,7 +1072,10 @@ gate_aspect_autocut() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || ex
 gate_audiocutter_paths() { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_audiocutter_paths" "$W/mixed.ac3" "$W/out"; }
 # A subtitle path with a comma, a space and an umlaut (reference_mpv_loadfile_comma).
 gate_mpv_loadfile_args() { need "$V264" "$SRT"; mkdir -p "$W/kömma, tést"; cp "$SRT" "$W/kömma, tést/a,b_deu.srt"
-                           "$D/test_mpv_loadfile_args" "$V264" "$W/kömma, tést/a,b_deu.srt"; }
+                           ffmpeg -y -v error -f lavfi -i "testsrc=d=4:s=320x240:r=25" \
+                               -f lavfi -i "sine=f=440:d=4" -f lavfi -i "sine=f=880:d=4" \
+                               -map 0 -map 1 -map 2 -c:v mpeg2video -c:a mp2 "$W/two-audio.mkv" || exit 1
+                           "$D/test_mpv_loadfile_args" "$V264" "$W/kömma, tést/a,b_deu.srt" "$W/two-audio.mkv"; }
 gate_mpv_speed()           { need "$M2V" "$MP2"; "$D/test_mpv_speed" "$M2V" "$MP2"; }
 gate_subtitle_delay()      { need "$A264"; "$D/test_subtitle_delay" "$A264" "$W"; }
 gate_audiorepair_persist() { need "$TESTDATA/tux_test.ttcut"; "$D/test_audiorepair_persist" "$W"; }
@@ -1123,21 +1142,49 @@ case_mpeg2cut_audio() { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP
 case_mpeg2cut_video() { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" video; }
 case_mpeg2cut_mux()   { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" mux; }
 gate_cutsequence_abort() { need "$V264" "$A264" "$M2V" "$MP2"; "$D/test_cutsequence_abort" "$V264" "$A264" "$M2V" "$MP2" "$W"; }
-gate_previewcut_abort() { cases 600 previewcut_none previewcut_video previewcut_audio previewcut_fail previewcut_muxfail previewcut_muxfail_mpeg2 previewcut_noread previewcut_initcancel; }
+gate_previewcut_abort() { cases 600 previewcut_none previewcut_video previewcut_audio previewcut_fail previewcut_muxfail previewcut_muxfail_mpeg2 previewcut_noread previewcut_initcancel previewcut_audionoread previewcut_audionoread_mpeg2; }
 case_previewcut_none()  { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" none; }
 case_previewcut_video() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" video; }
 # Holds the preview dialog's single-clip rebuild against the clip the preview
 # TASK produced for the same cut - the two must not drift apart. Both codec
 # branches, because they share the fragments but not the audio cut.
-gate_preview_clip() { cases 600 preview_clip_h264 preview_clip_mpeg2; }
+# Several audio tracks in the cut preview: the burst helpers check the track
+# they are given.
+gate_preview_audio_tracks() { cases 300 preview_audio_tracks_reconcile preview_audio_tracks_burst preview_audio_tracks_dialog preview_audio_tracks_dialogburst; }
+case_preview_audio_tracks_reconcile() { "$D/test_preview_audio_tracks" reconcile; }
+case_preview_audio_tracks_burst() { need "$V264"; make_burst_pair "$W/quiet.ac3" "$W/burst.ac3" || exit 1
+  "$D/test_preview_audio_tracks" burst "$V264" "$W/quiet.ac3" "$W/burst.ac3" "$W"; }
+case_preview_audio_tracks_dialog() { need "$M2V" "$MP2"
+  "$D/test_preview_audio_tracks" dialog "$M2V" "$MP2" "$W"; }
+case_preview_audio_tracks_dialogburst() { need "$V264"; make_burst_pair "$W/quiet.ac3" "$W/burst.ac3" || exit 1
+  "$D/test_preview_audio_tracks" dialogburst "$V264" "$W/quiet.ac3" "$W/burst.ac3" "$W"; }
+gate_preview_clip() { cases 600 preview_clip_h264 preview_clip_mpeg2 \
+  preview_clip_twotrack_h264 preview_clip_twotrack_mpeg2 \
+  preview_clip_noaudio_h264 preview_clip_noaudio_mpeg2; }
 case_preview_clip_h264()  { need "$V264"; make_noise_ac3 "$W/noise.ac3" || exit 1
   "$D/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
 case_preview_clip_mpeg2() { need "$M2V" "$MP2";   "$D/test_preview_clip" "$M2V" "$MP2" "$W"; }
+# Two audio tracks from one file: for MPEG-2 the case where the two tracks'
+# intermediate files share a suffix and must not collide.
+case_preview_clip_twotrack_h264()  { need "$V264"; make_noise_ac3 "$W/noise.ac3" || exit 1
+  PREVIEW_CLIP_SECOND_AUDIO="$W/noise.ac3" "$D/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
+case_preview_clip_twotrack_mpeg2() { need "$M2V" "$MP2"
+  PREVIEW_CLIP_SECOND_AUDIO="$MP2" "$D/test_preview_clip" "$M2V" "$MP2" "$W"; }
+# The rebuild meets an unreadable audio track: reported, clip still made. The
+# harness takes the read permission off its audio argument, so it gets a copy.
+case_preview_clip_noaudio_h264()  { need "$V264"; make_noise_ac3 "$W/noise.ac3" || exit 1
+  PREVIEW_CLIP_AUDIO_NOREAD=1 "$D/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
+case_preview_clip_noaudio_mpeg2() { need "$M2V" "$MP2"; cp "$MP2" "$W/audio.mp2" || exit 1
+  PREVIEW_CLIP_AUDIO_NOREAD=1 "$D/test_preview_clip" "$M2V" "$W/audio.mp2" "$W"; }
 case_previewcut_audio() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" audio; }
 case_previewcut_fail()  { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" fail; }
 case_previewcut_muxfail() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" muxfail; }
 case_previewcut_muxfail_mpeg2() { need "$M2V" "$MP2"; "$D/test_previewcut_abort" "$M2V" "$MP2" "$W" muxfail; }
 case_previewcut_noread() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" noread; }
+# An audio track the preview cannot cut (the harness copies the audio and
+# takes the read permission off the copy): clips made, track reported.
+case_previewcut_audionoread() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" audionoread; }
+case_previewcut_audionoread_mpeg2() { need "$M2V" "$MP2"; "$D/test_previewcut_abort" "$M2V" "$MP2" "$W" audionoread; }
 case_previewcut_initcancel() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" initcancel; }
 gate_smartcut_abort() { cases 600 smartcut_abort_h264 smartcut_abort_hevc; }
 case_smartcut_abort_h264() { need "$V264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$D/test_smartcut_abort" "$V264" 50; }
