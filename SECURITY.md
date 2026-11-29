@@ -9,8 +9,11 @@ maintained by one person in their spare time.
 
 Please do **not** open a public issue for a security problem.
 
-Report it privately: open the **Security** tab of this repository and choose
-**Report a vulnerability**. Only the maintainer can see the report.
+Report it privately with the
+[vulnerability report form](https://github.com/MINIXJR/TTCut-ng/security/advisories/new)
+(GitHub login required), or open the **Security and quality** tab and choose
+**Report a vulnerability** there. The report is not public: only you, the
+maintainer and people added to the report can see it.
 
 Please include:
 
