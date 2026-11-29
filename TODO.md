@@ -898,10 +898,10 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
   all bt` mit Qt-Debugsymbolen (`DEBUGINFOD_URLS` setzen oder
   `libqt6core6t64-dbgsym`), prüfen ob Frame #1 wirklich der Proxy-Slot ist
   und welches Objekt `this` war. ASAN-Build:
-  `cmake -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+  `. tools/paths.sh && cmake -B "${TTCUT_WORK:-.}/build-asan" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
   -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g"
   -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"`; Harnisch
-  `tools/diag/test_mainwindow_then_cut` (`PROBE_TRACE_DEFERRED=1` zeigt, was
+  `diag/test_mainwindow_then_cut` im Bauverzeichnis (`PROBE_TRACE_DEFERRED=1` zeigt, was
   in den Ereignisschleifen aufgeschoben gelöscht wird).
 
 - **Belege gehören nicht nach `CLAUDE_TMP`** (2026-08-23, offen, niedrige

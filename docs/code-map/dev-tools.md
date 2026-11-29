@@ -1,8 +1,13 @@
 ---
-base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
-last_verified: 2026-11-15
+base_commit: cbfdbc500184e86f60e2fcb29d20bb54581a5d56
+last_verified: 2026-11-29
 sources:
   - build-package.sh
+  - tools/paths.sh
+  - tools/dev-links.sh
+  - cmake/PathGuard.cmake
+  - tools/diag/CMakeLists.txt
+  - tools/diag/gate_paths.sh
   - debian/rules
   - tools/ttcut-screenshots.sh
   - tools/ttcut-test.ttcut
@@ -31,9 +36,11 @@ sources:
 **Scope:** the scripts and small programs a developer runs by hand and that
 are not shipped: the Debian package build (`build-package.sh`), the wiki
 screenshot run (`tools/ttcut-screenshots.sh` with the application's
-`--screenshots` mode), the generator of test videos
+`--screenshots` mode), the one definition of where development files lie
+(`tools/paths.sh`, with the links and the CMake guard that follow it), the
+generator of test videos
 (`tools/test-videos/`), and two measuring aids for the burst detector
-(`burst_analysis.py`, `ttcut-burst-probe`). Four separate flows; they share
+(`burst_analysis.py`, `ttcut-burst-probe`). Separate flows; they share
 the Tux artwork and the two fixture directories that the gate runner reads.
 
 **Neighbours, not part of this map:** the gates and harnesses themselves
@@ -53,7 +60,12 @@ Legend: solid = data, dashed = trigger / configuration.
 flowchart TD
     VER["CMakeLists.txt<br/>project VERSION"]
     PKG["build-package.sh"]
-    BDIR["build copy<br/>../ttcut-ng-VERSION"]
+    CONF["~/.config/ttcut-ng-dev.env<br/>or environment"]
+    PATHS["tools/paths.sh"]
+    LINKS["dev-links.sh"]
+    GUARD["cmake/PathGuard.cmake"]
+    BUILD["build<br/>link or directory"]
+    BDIR["build copy<br/>$TTCUT_PACKAGE_DIR/ttcut-ng-VERSION"]
     RULES["debian/rules"]
     DEB["Debian package"]
     ENV[".env<br/>APT_PUBLISH_*"]
@@ -77,6 +89,14 @@ flowchart TD
     BP["ttcut-burst-probe"]
     DET["TTAudioCutter::detectBurst"]
 
+    CONF -->|"base places"| PATHS
+    PATHS -->|"TTCUT_WORK"| LINKS
+    LINKS -->|"creates the link"| BUILD
+    PATHS -->|"--print"| GUARD
+    GUARD -. "refuses to configure" .-> BUILD
+    PATHS -->|"TTCUT_PACKAGE_DIR"| PKG
+    PATHS -->|"TTCUT_DIAG_BIN"| GATES
+    BUILD -->|"build/diag programs"| GATES
     VER -->|"version"| PKG
     PKG -->|"rsync of the working tree"| BDIR
     BDIR -->|"dpkg-buildpackage"| RULES
@@ -110,8 +130,13 @@ flowchart TD
 | From → To | What crosses (data / order / invariant) |
 |---|---|
 | `VER` → `PKG` | The version is taken with `grep` from the single line `project(ttcut-ng VERSION …)`; an empty result ends the script. Package version = `VERSION+git<commit date>.<commit count>.<short hash>~<distribution>` — dots, no hyphen, because the source format is native. |
-| `PKG` → `BDIR` | `rsync -a` of the **working tree**, not of the git index, into a sibling directory of the repository; an existing copy is removed first. Excluded by explicit rules: `.git`, objects, the three build directories, the test-video cache, `docs/`, editor and assistant state (`.qtc_clangd`, `.cache` anywhere, `.superpowers`, `.claude`), core dumps in the root, and of `tools/diag` the binaries named `test_*` plus three named ones — sources (`.cpp`, `.sh`, `.py`, `.txt`) stay because `CMakeLists.txt` adds the directory. Before the copy `dch` writes a new entry into `debian/changelog`; an `EXIT` trap restores that file in the repository. The changelog text is asked for on stdin (empty or no terminal → "Git snapshot"). |
-| `BDIR` → `RULES` → `DEB` | `dpkg-buildpackage -b` (binary only, unsigned) in the copy; `debian/rules` builds with CMake and Ninja in `build-deb` and installs the program and the shipped tools. The script then expects `../ttcut-ng_<version>_<arch>.deb` and lists its content; a missing file is exit 1. |
+| `CONF` → `PATHS` | Four base places (`TTCUT_WORK`, `TTCUT_FIXTURES`, `TTCUT_FIXTURES_NAS`, `TTCUT_EVIDENCE`): from the environment when set there — also when set to nothing —, else from the settings file (`TTCUT_DEV_ENV` names another one), else empty. The file is read as data, unknown keys are ignored. The derived places (`TTCUT_VIDEOS`, `TTCUT_SAMPLES`, `TTCUT_PACKAGE_DIR`, `TTCUT_DIAG_BIN`) are always computed, so a value of one worktree cannot lead a script of another to the wrong programs. Everything is exported: the gates run with a `HOME` of their own and find no settings file. Without any setting everything lies inside the repository (packages: beside it). |
+| `PATHS` → `LINKS` → `BUILD` | With `TTCUT_WORK` set, `build` becomes a link to `$TTCUT_WORK/build-<tree name>` (created when missing); `docs/superpowers` and `docs/plans` become links into `~/.ttcut-ng` when that has them. Nothing is replaced: a directory, a file or a link to another place is reported, exit 1. |
+| `PATHS` → `GUARD` ⇢ `BUILD` | `PathGuard.cmake` takes every `--print` line as a CMake variable and ends the configure run when `TTCUT_WORK` is set and the real path of the build directory is not below the real path of it. Included before the `compile_commands.json` link is made. |
+| `PATHS` → `GATES`, `BUILD` → `GATES` | `tools/diag/CMakeLists.txt` writes the harnesses to `${CMAKE_BINARY_DIR}/diag`; `run-gates.sh` and the gate scripts start them through `$TTCUT_DIAG_BIN`. Gate `paths` fails when a script starts one from the source tree. |
+| `PATHS` → `PKG` | `BUILD_BASE_DIR` is `$TTCUT_PACKAGE_DIR`: `$TTCUT_WORK/package`, without `TTCUT_WORK` the parent of the repository. |
+| `PKG` → `BDIR` | `rsync -a` of the **working tree**, not of the git index, into `$TTCUT_PACKAGE_DIR`; an existing copy is removed first. Excluded by explicit rules: `.git`, objects, the three build directories, the test-video cache and `tools/testdata` (without a trailing slash, so that links to them are excluded too), `docs/`, editor and assistant state (`.qtc_clangd`, `.cache` anywhere, `.superpowers`, `.claude`), core dumps in the root, and of `tools/diag` the binaries named `test_*` plus three named ones — sources (`.cpp`, `.sh`, `.py`, `.txt`) stay because `CMakeLists.txt` adds the directory. Before the copy `dch` writes a new entry into `debian/changelog`; an `EXIT` trap restores that file in the repository. The changelog text is asked for on stdin (empty or no terminal → "Git snapshot"). |
+| `BDIR` → `RULES` → `DEB` | `dpkg-buildpackage -b` (binary only, unsigned) in the copy; `debian/rules` builds with CMake and Ninja in `build-deb` and installs the program and the shipped tools. The script then expects `$TTCUT_PACKAGE_DIR/ttcut-ng_<version>_<arch>.deb` and lists its content; a missing file is exit 1. |
 | `ENV` ⇢ `PKG` | `.env` next to the script (gitignored; here a symbolic link to a central file outside the repository) is **parsed** line by line, never sourced: only `APT_PUBLISH_HOST`, `APT_PUBLISH_SCRIPT` and `APT_PUBLISH_INCOMING` are taken, one pair of surrounding double quotes is stripped, every other line is skipped; a missing file or key is an error. The suite is fixed in the script (`sid`). The mode comes from the arguments: none = `ask`, `--publish` = publish without asking, `--publish-only` = no build, publish the .debs of the current version; anything else is exit 2 before anything happens. With `--publish` or `--publish-only` `.env` and a `BatchMode` ssh are checked **before** the build (exit 1). |
 | `DEB` → `APT` | After a successful build (or at once with `--publish-only`) exactly the .debs of `PACKAGE_VERSION` — main package and `-dbgsym`, selected by the version, which carries the HEAD hash — are uploaded: `ssh mkdir -p` of the upload directory, `scp`, then the repository's publish script via ssh with `-d <suite>` and the uploaded paths (all `BatchMode`, so a missing key fails instead of prompting). In mode `ask` the script asks `[y/N]` only when stdin is a terminal (`-t 0`; `y`/`j` in either case = yes); without a terminal — a pipe, as in the release skill's `echo … \| bash build-package.sh`, or an assistant's shell — it prints `==> Not published.` and never publishes. Output `Skipping inclusion` (reprepro skips a version it already has and still exits 0) becomes a NOTE that the version was not bumped. A failed upload or publish is exit 3; the build result and the .debs stay. `--publish-only` without .debs for the current version is exit 1 — a commit after the build changes the version. |
 | `SVG` → `SHOT` → `TDATA` | From the Tux artwork: 120 s H.264 at 720×576, 25 fps (`tux_test.264`), an AC3 track of seven segments that alternate tone and silence and stereo (192 kbit/s) and 5.1 (384 kbit/s) (`tux_test.ac3`), a hand-written `.info` (`frame_rate=25/1`, one audio track, language `deu`) a two-cue SRT (`tux_test.srt`, first cue at 10 s so the stills at 0 s carry no overlay) and a project from the template `tools/ttcut-test.ttcut` (three cuts; the AC3 twice, as "Deutsch" with Original and as "Hörfilm" visually impaired, and the SRT as hearing impaired — for the track-list pictures; placeholders replaced by absolute paths). Video and audio are rebuilt only when missing or older than the SVG; `.info` and project are rewritten on every run. For the repair dialog's pictures the script adds a second pair of tracks — `tux_repair.ac3`, 120 s of 5.1 with a chord in the centre, quiet tones around it and a silent LFE, carrying a C+LFE burst at 20 s, a stop at 50.003 s (0.5 s) and a hole of 17 ms at 80 s, and `tux_repair.mp2`, the stereo downmix of the undisturbed sound — and a project from `tools/ttcut-repair-test.ttcut` (the same video, both tracks, one cut); the pair is rebuilt when missing or older than the script. |
@@ -129,6 +154,13 @@ flowchart TD
 
 ## Assumptions, contracts & pitfalls
 
+- **`rm -rf build` removes only the link** — the next configure makes a real
+  `build` directory, stops with the guard's message and leaves CMake's first
+  files in it; `dev-links.sh` then refuses until that directory is removed.
+  The build tree behind the link is untouched by all of it.
+- **`CMAKE_AUTOMOC_PATH_PREFIX` is needed for the link** — moc's default
+  relative includes resolve from the real place of the build directory, where
+  the sources are not; the tree does not compile without it.
 - **Two fixture directories, two makers** — `tools/testdata` comes from the
   screenshot script, `tools/test-videos/cache` from `make_test_video.sh`;
   both are gitignored and both feed gates. The gate runner never
