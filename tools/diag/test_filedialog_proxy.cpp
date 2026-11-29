@@ -55,7 +55,7 @@
 //
 // Build:  cmake --build build --target test_filedialog_proxy
 // ASAN:   see the command in TODO.md ("SIGSEGV nach Smart Cut"), then
-//         cmake --build build-asan --target test_filedialog_proxy
+//         cmake --build <that directory> --target test_filedialog_proxy
 #include <QAbstractProxyModel>
 #include <QApplication>
 #include <QDir>

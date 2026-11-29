@@ -37,6 +37,8 @@
 # sorted, because worker threads interleave their lines.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
 C="$ROOT/tools/test-videos/cache"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/refactor-identity
 FIX="$WORK/fixtures"
@@ -138,28 +140,28 @@ run_pts() {
   "$P" --help > "$out/help.out" 2>&1; "$P" > "$out/noarg.out" 2>&1; echo "rc=$?" >> "$out/noarg.out"
 }
 run_harness() {
-  local out=$1 D="$ROOT/tools/diag" p
+  local out=$1 p
   local W="$out/work"
   local V264="$C/tux_h264_1080p_progressive_test.264" A264="$C/tux_h264_1080p_progressive_test.ac3"
   local M2V="$C/tux_mpeg2_576i_pal_test.m2v" MP2="$C/tux_mpeg2_576i_pal_test.mp2"
   mkdir -p "$W"/{ao_none,ao_audio,ao_mux,h26x_none,h26x_video,h26x_audio,h26x_mux,m2_none,m2_audio,m2_video,m2_mux,seq,pv_none,pv_video,pv_audio,pv_fail,stale} /usr/local/src/CLAUDE_TMP/TTCut-ng/cut-abort
-  r "$out" anomalyscan "$D/test_anomalyscan"
-  r "$out" audiorepair_cut "$D/test_audiorepair_cut"
-  r "$out" audiocut_abort "$D/test_audiocut_abort" "$A264"
-  for p in none audio mux; do r "$out" audioonlycut_$p "$D/test_audioonlycut_abort" "$V264" "$A264" "$W/ao_$p" $p; done
-  for p in none video audio mux; do r "$out" h26xcut_$p "$D/test_h26xcut_abort" "$V264" "$A264" "$W/h26x_$p" $p; done
-  r "$out" mkvmux_abort "$D/test_mkvmux_abort" "$V264" "$A264" 50
-  for p in none audio video mux; do r "$out" mpeg2cut_$p "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W/m2_$p" $p; done
-  r "$out" cutsequence_abort "$D/test_cutsequence_abort" "$V264" "$A264" "$M2V" "$MP2" "$W/seq"
-  for p in none video audio fail; do r "$out" previewcut_$p "$D/test_previewcut_abort" "$V264" "$A264" "$W/pv_$p" $p; done
-  r "$out" pool_abort "$D/test_pool_abort"
-  r "$out" stale_abort "$D/test_stale_abort" "$M2V" "$MP2" "$W/stale"
-  r "$out" abort_after_finish "$D/test_abort_after_finish"
-  r "$out" smartcut_abort "$D/test_smartcut_abort" "$V264" 50
+  r "$out" anomalyscan "$TTCUT_DIAG_BIN/test_anomalyscan"
+  r "$out" audiorepair_cut "$TTCUT_DIAG_BIN/test_audiorepair_cut"
+  r "$out" audiocut_abort "$TTCUT_DIAG_BIN/test_audiocut_abort" "$A264"
+  for p in none audio mux; do r "$out" audioonlycut_$p "$TTCUT_DIAG_BIN/test_audioonlycut_abort" "$V264" "$A264" "$W/ao_$p" $p; done
+  for p in none video audio mux; do r "$out" h26xcut_$p "$TTCUT_DIAG_BIN/test_h26xcut_abort" "$V264" "$A264" "$W/h26x_$p" $p; done
+  r "$out" mkvmux_abort "$TTCUT_DIAG_BIN/test_mkvmux_abort" "$V264" "$A264" 50
+  for p in none audio video mux; do r "$out" mpeg2cut_$p "$TTCUT_DIAG_BIN/test_mpeg2cut_abort" "$M2V" "$MP2" "$W/m2_$p" $p; done
+  r "$out" cutsequence_abort "$TTCUT_DIAG_BIN/test_cutsequence_abort" "$V264" "$A264" "$M2V" "$MP2" "$W/seq"
+  for p in none video audio fail; do r "$out" previewcut_$p "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W/pv_$p" $p; done
+  r "$out" pool_abort "$TTCUT_DIAG_BIN/test_pool_abort"
+  r "$out" stale_abort "$TTCUT_DIAG_BIN/test_stale_abort" "$M2V" "$MP2" "$W/stale"
+  r "$out" abort_after_finish "$TTCUT_DIAG_BIN/test_abort_after_finish"
+  r "$out" smartcut_abort "$TTCUT_DIAG_BIN/test_smartcut_abort" "$V264" 50
   rm -rf "$W"
 }
-run_cutter() { local out=$1; r "$out" cutter "$ROOT/tools/diag/test_audiocutter_paths" "$MIXED" "$out/work"; }
-run_mpv()    { local out=$1; r "$out" mpv "$ROOT/tools/diag/test_mpv_loadfile_args" "$FIX/tux_h264.ts" "$FIX/kömma, tést/a,b\"c]d_deu.srt"; }
+run_cutter() { local out=$1; r "$out" cutter "$TTCUT_DIAG_BIN/test_audiocutter_paths" "$MIXED" "$out/work"; }
+run_mpv()    { local out=$1; r "$out" mpv "$TTCUT_DIAG_BIN/test_mpv_loadfile_args" "$FIX/tux_h264.ts" "$FIX/kömma, tést/a,b\"c]d_deu.srt"; }
 run_mtv() {
   local out=$1 REAL; REAL=$(readlink -f "$C"); mkdir -p "$out/cache"
   [ -L "$out/cache" ] && { echo "FAIL: private cache is a symlink"; return 1; }

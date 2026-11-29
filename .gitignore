@@ -6,9 +6,11 @@ ttcut
 *~
 
 # CMake build directories
-build/
-build-deb/
-build-asan/
+# Without a trailing slash, here and below: a pattern with one matches only a
+# directory, and tools/dev-links.sh makes some of these links.
+build
+build-deb
+build-asan
 
 # macOS app bundle
 ttcut-ng.app/
@@ -64,10 +66,10 @@ debian/.debhelper/
 testing/
 
 # Generated test media (tools/ttcut-screenshots.sh)
-tools/testdata/
+tools/testdata
 
 # Generated test videos (tools/test-videos/make_test_video.sh)
-tools/test-videos/cache/
+tools/test-videos/cache
 
 # Git worktrees
 .worktrees/
@@ -78,8 +80,8 @@ tools/test-videos/cache/
 
 # Working notes / implementation plans (kept locally, may contain
 # personal paths and recording-specific filenames — privacy-sensitive)
-docs/plans/
-docs/superpowers/
+docs/plans
+docs/superpowers
 tools/ttcut-burst-probe/ttcut-burst-probe
 
 # Local publish target for build-package.sh --publish (may be a symlink)

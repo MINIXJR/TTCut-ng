@@ -13,6 +13,8 @@
 #   usage: tools/diag/gate_au_without_slice.sh h264|hevc
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
 D="$ROOT/tools/diag"
 DEMUX="$ROOT/tools/ttcut-demux/ttcut-demux"
 # shellcheck source=tools/diag/ttcut-project.sh
@@ -32,7 +34,7 @@ export QT_QPA_PLATFORM=offscreen
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
-for b in "$D/test_au_count_match" "$ROOT/build/ttcut-ng" "$ROOT/tools/ttcut-audiofix/ttcut-audiofix"; do
+for b in "$TTCUT_DIAG_BIN/test_au_count_match" "$ROOT/build/ttcut-ng" "$ROOT/tools/ttcut-audiofix/ttcut-audiofix"; do
   [ -x "$b" ] || { echo "FAIL: not built: $b"; exit 1; }
 done
 
@@ -84,7 +86,7 @@ else
 fi
 
 # 2 - both splitters count the same pictures
-if "$D/test_au_count_match" "$ES" $((PICTURES - 1)) > count.log 2>&1; then
+if "$TTCUT_DIAG_BIN/test_au_count_match" "$ES" $((PICTURES - 1)) > count.log 2>&1; then
   ok "$(tail -n 1 count.log | sed 's/^PASS: //')"
 else
   bad "$(grep -v '^FAIL' count.log | tail -n 1)"

@@ -11,7 +11,7 @@
 # each corpus stream exercise it fully and decode fast. Pass raw ES paths; each
 # arg may carry an expected drop count as "path:drops" (asserted exactly).
 #
-# Requires: a built tools/diag/test_h264_leading.
+# Requires: a built test_h264_leading (build/diag).
 #
 # Usage:
 #   gate_h264_leading.sh <test_h264_leading-binary> <es[:drops]> [es[:drops] ...]

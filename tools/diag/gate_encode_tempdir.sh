@@ -13,7 +13,9 @@
 set -u
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-BIN="$ROOT/tools/diag/test_mpeg2cut_abort"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+BIN="$TTCUT_DIAG_BIN/test_mpeg2cut_abort"
 CACHE="$ROOT/tools/test-videos/cache"
 OUT=/usr/local/src/CLAUDE_TMP/TTCut-ng/gate-encode-tempdir
 ROUNDS=${1:-3}

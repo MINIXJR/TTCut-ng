@@ -116,7 +116,10 @@ apt_publish_after_build() {
 
 PACKAGE_NAME="ttcut-ng"
 SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILD_BASE_DIR="$(dirname "$SOURCE_DIR")"
+# shellcheck source=tools/paths.sh
+. "$SOURCE_DIR/tools/paths.sh"
+BUILD_BASE_DIR="$TTCUT_PACKAGE_DIR"
+mkdir -p "$BUILD_BASE_DIR"
 DISTRO=$(lsb_release -cs)
 
 # Check the publish target now, not after a long build
@@ -223,6 +226,10 @@ echo "==> Copying source to build directory..."
 # configuration. The --include rules must precede the --exclude ones, since
 # rsync applies the first matching rule.
 #
+# The directories that can be links to other disks (tools/dev-links.sh) are
+# excluded without a trailing slash: with it rsync matches directories only
+# and would copy the link.
+#
 # Editor and assistant state (.qtc_clangd, .cache anywhere, .superpowers,
 # .claude) and core dumps in the root go too: measured 2026-10-02, they were
 # 61 MB of a 77 MB copy, 1400 files, none of them tracked.
@@ -234,7 +241,7 @@ echo "==> Copying source to build directory..."
 # lrelease. Any change here still warrants a package-content comparison.)
 rsync -a --exclude='.git' --exclude='*.o' --exclude='ttcut-ng' \
          --exclude='/Makefile' --exclude='*.pro.user' \
-         --exclude='/build/' --exclude='/build-deb/' --exclude='/build-asan/' \
+         --exclude='/build' --exclude='/build-deb' --exclude='/build-asan' \
          --exclude='/.qtc_clangd/' --exclude='.cache/' \
          --exclude='/.superpowers/' --exclude='/.claude/' --exclude='/core.*' \
          --exclude='/.env' \
@@ -244,7 +251,7 @@ rsync -a --exclude='.git' --exclude='*.o' --exclude='ttcut-ng' \
          --exclude='/tools/diag/dump_mpeg2_fields' \
          --exclude='/tools/diag/probe_copystart' \
          --exclude='/tools/diag/bench_playback_mux' \
-         --exclude='/tools/test-videos/cache/' \
+         --exclude='/tools/test-videos/cache' --exclude='/tools/testdata' \
          --exclude='/docs/' \
          "$SOURCE_DIR/" "$BUILD_DIR/"
 

@@ -14,7 +14,9 @@
 # chosen range carries no compression (pick another first-frame).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BIN="$ROOT/tools/diag/test_ac3_reencode"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+BIN="$TTCUT_DIAG_BIN/test_ac3_reencode"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/ac3-reencode-real
 [ $# -ge 1 ] || { sed -n '2,14p' "$0"; exit 2; }
 [ -x "$BIN" ] || { echo "FAIL: $BIN missing - cmake --build build --target test_ac3_reencode"; exit 1; }

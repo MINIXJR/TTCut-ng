@@ -1,7 +1,7 @@
 #!/bin/bash
 # Gate for TTThreadTaskPool::startNested().
 #
-# Builds tools/diag/test_pool_crossthread with ThreadSanitizer and runs it in
+# Builds test_pool_crossthread (in a temporary directory) with ThreadSanitizer and runs it in
 # both shapes:
 #   queued - the pre-fix call, start(task, true) from a worker thread
 #   nested - startNested(), which leaves mTaskQueue to the pool's own thread
@@ -29,7 +29,7 @@ cd "$(dirname "$0")"
 INNER=${1:-200}
 MAIN=${2:-200}
 LIMIT=${3:-300}
-LOGDIR=$(mktemp -d)
+LOGDIR=$(mktemp -d ${W:+-p "$W"})
 trap 'rm -rf "$LOGDIR"' EXIT
 
 # Qt6 ships moc under libexec, not bindir; pkg-config knows the directory.
@@ -47,7 +47,7 @@ echo "building (ThreadSanitizer)..."
 g++ -g -O1 -fsanitize=thread -fno-omit-frame-pointer -fPIC -std=gnu++17 \
     -DQT_NO_DEBUG -I../.. \
     $(pkg-config --cflags Qt6Core Qt6Widgets) \
-    -o test_pool_crossthread test_pool_crossthread.cpp \
+    -o "$LOGDIR/test_pool_crossthread" test_pool_crossthread.cpp \
     ../../common/ttthreadtask.cpp ../../common/ttthreadtaskpool.cpp \
     ../../common/ttmessagelogger.cpp ../../common/ttexception.cpp \
     ../../common/ttsettings.cpp ../../common/istatusreporter.cpp \
@@ -56,7 +56,7 @@ g++ -g -O1 -fsanitize=thread -fno-omit-frame-pointer -fPIC -std=gnu++17 \
 
 for mode in queued nested; do
   TSAN_OPTIONS="halt_on_error=0" timeout -s KILL "$LIMIT" \
-      ./test_pool_crossthread "$mode" "$INNER" "$MAIN" \
+      "$LOGDIR/test_pool_crossthread" "$mode" "$INNER" "$MAIN" \
       > "$LOGDIR/$mode.log" 2>&1
   [[ $? -eq 137 ]] && echo "$mode: killed after ${LIMIT}s (findings up to then still count)"
 done

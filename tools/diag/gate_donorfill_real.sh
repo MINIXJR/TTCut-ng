@@ -20,7 +20,9 @@
 # Not in the run-gates.sh table: it needs a recording.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BIN="$ROOT/tools/diag/test_donorfill"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+BIN="$TTCUT_DIAG_BIN/test_donorfill"
 [ $# -ge 5 ] || { sed -n '2,20p' "$0"; exit 2; }
 [ -x "$BIN" ] || { echo "FAIL: $BIN missing - cmake --build build --target test_donorfill"; exit 1; }
 AC3="$1"; DONOR="$2"; EXPECTED="$3"; OUT="$4"; shift 4

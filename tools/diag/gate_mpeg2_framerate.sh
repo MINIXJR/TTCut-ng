@@ -9,8 +9,10 @@
 #   tools/diag/gate_mpeg2_framerate.sh <workdir>
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tools/paths.sh
+. "$D/../paths.sh"
 W=${1:?usage: $0 <workdir>}
-BIN="$D/test_mpeg2_framerate"
+BIN="$TTCUT_DIAG_BIN/test_mpeg2_framerate"
 [ -x "$BIN" ] || { echo "SKIP: not built: $BIN"; exit 77; }
 command -v ffmpeg >/dev/null || { echo "SKIP: ffmpeg missing"; exit 77; }
 mkdir -p "$W"

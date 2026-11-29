@@ -14,6 +14,8 @@ for t in python3 rsvg-convert magick; do
   command -v "$t" >/dev/null || { echo "SKIP: $t not installed"; exit 77; }
 done
 ROOT=$(readlink -f "$ROOT"); mkdir -p "$W" && cd "$W" || exit 1
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
 GEN="$ROOT/tools/logo/gen-logo.py"; TUX="$ROOT/ui/pixmaps/Tux.svg"
 SIZES="16 22 24 32 48 64 128 256 512"
 PASS=0; FAIL=0
@@ -90,7 +92,7 @@ for v in "large" "small 16" "small 22" "small 32"; do
 done
 
 # ---- qt_matches_rsvg: Qt (svg icon engine, as Plasma uses it) draws what librsvg draws ----
-QTR="$ROOT/tools/diag/test_logo_render"
+QTR="$TTCUT_DIAG_BIN/test_logo_render"
 if [ ! -x "$QTR" ]; then
   bad "qt_matches_rsvg: $QTR not built (cmake --build build --target test_logo_render)"
 else

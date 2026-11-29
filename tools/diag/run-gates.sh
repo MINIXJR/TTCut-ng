@@ -25,8 +25,8 @@
 # the run directory (RUN, below): the user's TTCut-ng.conf is neither read nor written, a stored
 # TempDirPath cannot leak in, and the log file a harness inspects is its own.
 # The CMake targets a gate needs are built first, so no stale binary from an
-# earlier session is ever run (tools/diag binaries are gitignored and
-# invisible to git status). The run prints the compiler warnings of that
+# earlier session is ever run (the programs lie in build/diag, where git
+# status shows nothing). The run prints the compiler warnings of that
 # build and the number of files it compiled, after the build and again below
 # the verdict line; the count does not change the exit code. Likewise the
 # machine load (1-minute average) at the start and at the end, with a warning
@@ -72,6 +72,8 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 D="$ROOT/tools/diag"
 CACHE="$ROOT/tools/test-videos/cache"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
 # shellcheck source=tools/diag/ttcut-project.sh
 . "$D/ttcut-project.sh"
 TESTDATA="$ROOT/tools/testdata"
@@ -185,6 +187,7 @@ ocr_glyphs_selftest    unit  60   -
 ffmpeg_edge_packets    unit  120  -
 audiofix_log_text      unit  60   -
 corpus_mirror          unit  60   -
+paths                  unit  120  -
 audiofix_edge          unit  240  -
 audiofix_assemble      unit  120  -
 ac3fix_contract        unit  120  -
@@ -255,7 +258,7 @@ task_cleanup_order     san   600  -
 
 # ---- helpers for the gate functions -----------------------------------------
 need() { local f; for f in "$@"; do [ -e "$f" ] || { echo "SKIP: missing $f"; exit 77; }; done; }
-need_bin() { local b="$D/$1"; [ -x "$b" ] || { echo "SKIP: not built: $b"; exit 77; }; }
+need_bin() { local b="$TTCUT_DIAG_BIN/$1"; [ -x "$b" ] || { echo "SKIP: not built: $b"; exit 77; }; }
 
 # cases <limit s> <case>...: one gate for several cases of one program. A
 # case is a function case_<name>; it runs as a gate does - a process, a work
@@ -411,23 +414,23 @@ gate_cases_verdict() {
   [ -e "$W/verdict_pass/ran" ] && echo "PASS: the case behind a timed-out one still runs" || { echo "FAIL: the case behind a timed-out one did not run"; rc=1; }
   return $rc
 }
-gate_displayordermap()       { "$D/test_displayordermap"; }
-gate_bitstream()             { "$D/test_bitstream"; }
-gate_sps_basics_epb()        { "$D/test_sps_basics_epb"; }
-gate_h264_truncated_slice()  { "$D/test_h264_truncated_slice"; }
-gate_h264_mmco_neutralize()  { "$D/test_h264_mmco_neutralize"; }
-gate_unrewritten_frames()    { "$D/test_unrewritten_frames"; }
-gate_leadingclass()          { "$D/test_leadingclass"; }
-gate_analysislog()           { "$D/test_analysislog"; }
-gate_aspectdetect()          { "$D/test_aspectdetect"; }
-gate_progressestimator()     { "$D/test_progressestimator"; }
-gate_streampoint_anomaly()   { "$D/test_streampoint_anomaly"; }
-gate_esinfo()                { "$D/test_esinfo"; }
-gate_audiofix_esinfo()       { "$D/test_audiofix_esinfo"; }
-gate_audio_corruption_marker() { "$D/test_audio_corruption_marker"; }
-gate_mpeg2order()            { "$D/test_mpeg2order"; }
+gate_displayordermap()       { "$TTCUT_DIAG_BIN/test_displayordermap"; }
+gate_bitstream()             { "$TTCUT_DIAG_BIN/test_bitstream"; }
+gate_sps_basics_epb()        { "$TTCUT_DIAG_BIN/test_sps_basics_epb"; }
+gate_h264_truncated_slice()  { "$TTCUT_DIAG_BIN/test_h264_truncated_slice"; }
+gate_h264_mmco_neutralize()  { "$TTCUT_DIAG_BIN/test_h264_mmco_neutralize"; }
+gate_unrewritten_frames()    { "$TTCUT_DIAG_BIN/test_unrewritten_frames"; }
+gate_leadingclass()          { "$TTCUT_DIAG_BIN/test_leadingclass"; }
+gate_analysislog()           { "$TTCUT_DIAG_BIN/test_analysislog"; }
+gate_aspectdetect()          { "$TTCUT_DIAG_BIN/test_aspectdetect"; }
+gate_progressestimator()     { "$TTCUT_DIAG_BIN/test_progressestimator"; }
+gate_streampoint_anomaly()   { "$TTCUT_DIAG_BIN/test_streampoint_anomaly"; }
+gate_esinfo()                { "$TTCUT_DIAG_BIN/test_esinfo"; }
+gate_audiofix_esinfo()       { "$TTCUT_DIAG_BIN/test_audiofix_esinfo"; }
+gate_audio_corruption_marker() { "$TTCUT_DIAG_BIN/test_audio_corruption_marker"; }
+gate_mpeg2order()            { "$TTCUT_DIAG_BIN/test_mpeg2order"; }
 gate_mkv_framerate()         { "$D/gate_mkv_framerate.sh" "$W"; }
-gate_mux_script()             { "$D/test_mux_script" "$W"; }
+gate_mux_script()             { "$TTCUT_DIAG_BIN/test_mux_script" "$W"; }
 gate_mpeg2_framerate()        { "$D/gate_mpeg2_framerate.sh" "$W"; }
 # Every program this table runs must be built by `cmake --build build --target
 # diag` (diag + diag-abort). 14 were not until 2026-09-24: after a diag build,
@@ -477,45 +480,45 @@ gate_mpeg2_framerate_cut() {
 gate_trackprops_autocut() {
   need "$TESTDATA/tux_test.264" "$TESTDATA/tux_test.ac3" "$M2V" "$MP2"
   "$D/gate_trackprops_autocut.sh" "$W" "$ROOT/build/ttcut-ng" "$TESTDATA/tux_test.264" "$TESTDATA/tux_test.ac3" "$M2V" "$MP2"; }
-gate_quickjump_thumbheight() { "$D/test_quickjump_thumbheight"; }
-gate_audio_es_input()        { "$D/test_audio_es_input" "$W"; }
-gate_ac3_reencode()          { "$D/test_ac3_reencode" "$W"; }
-gate_window_geometry()       { "$D/test_window_geometry"; }
-gate_container_sync()        { "$D/test_container_sync"; }
-gate_settings_cancel()       { "$D/test_settings_cancel"; }
-gate_analysis_task_lifetime() { "$D/test_analysis_task_lifetime"; }
-gate_streampoint_model_time() { "$D/test_streampoint_model_time"; }
-gate_project_load_rejected() { "$D/test_project_load_rejected" "$W"; }
-gate_track_language()      { "$D/test_track_language"; }
-gate_project_missing_video() { "$D/test_project_missing_video" "$W"; }
-gate_cut_range_check() { "$D/test_cut_range_check" "$W"; }
-gate_cut_job_ownership() { "$D/test_cut_job_ownership" "$W"; }
+gate_quickjump_thumbheight() { "$TTCUT_DIAG_BIN/test_quickjump_thumbheight"; }
+gate_audio_es_input()        { "$TTCUT_DIAG_BIN/test_audio_es_input" "$W"; }
+gate_ac3_reencode()          { "$TTCUT_DIAG_BIN/test_ac3_reencode" "$W"; }
+gate_window_geometry()       { "$TTCUT_DIAG_BIN/test_window_geometry"; }
+gate_container_sync()        { "$TTCUT_DIAG_BIN/test_container_sync"; }
+gate_settings_cancel()       { "$TTCUT_DIAG_BIN/test_settings_cancel"; }
+gate_analysis_task_lifetime() { "$TTCUT_DIAG_BIN/test_analysis_task_lifetime"; }
+gate_streampoint_model_time() { "$TTCUT_DIAG_BIN/test_streampoint_model_time"; }
+gate_project_load_rejected() { "$TTCUT_DIAG_BIN/test_project_load_rejected" "$W"; }
+gate_track_language()      { "$TTCUT_DIAG_BIN/test_track_language"; }
+gate_project_missing_video() { "$TTCUT_DIAG_BIN/test_project_missing_video" "$W"; }
+gate_cut_range_check() { "$TTCUT_DIAG_BIN/test_cut_range_check" "$W"; }
+gate_cut_job_ownership() { "$TTCUT_DIAG_BIN/test_cut_job_ownership" "$W"; }
 gate_exit_cancel() { cases 300 exit_cancel exit_discard exit_savefail; }
-case_exit_cancel()           { need "$V264"; "$D/test_exit_cancel" "$V264" cancel; }
-case_exit_discard()          { need "$V264"; "$D/test_exit_cancel" "$V264" discard; }
-case_exit_savefail()         { need "$V264"; "$D/test_exit_cancel" "$V264" savefail; }
-gate_save_suffix()           { need "$V264"; mkdir -p "$W/save"; "$D/test_save_suffix" "$V264" "$W/save"; }
+case_exit_cancel()           { need "$V264"; "$TTCUT_DIAG_BIN/test_exit_cancel" "$V264" cancel; }
+case_exit_discard()          { need "$V264"; "$TTCUT_DIAG_BIN/test_exit_cancel" "$V264" discard; }
+case_exit_savefail()         { need "$V264"; "$TTCUT_DIAG_BIN/test_exit_cancel" "$V264" savefail; }
+gate_save_suffix()           { need "$V264"; mkdir -p "$W/save"; "$TTCUT_DIAG_BIN/test_save_suffix" "$V264" "$W/save"; }
 gate_marker_cutpoint() { cases 300 marker_cutpoint_mpeg2 marker_cutpoint_h264; }
-case_marker_cutpoint_mpeg2() { need "$M2V";  "$D/test_marker_cutpoint" "$M2V"; }
-case_marker_cutpoint_h264()  { need "$V264"; "$D/test_marker_cutpoint" "$V264"; }
+case_marker_cutpoint_mpeg2() { need "$M2V";  "$TTCUT_DIAG_BIN/test_marker_cutpoint" "$M2V"; }
+case_marker_cutpoint_h264()  { need "$V264"; "$TTCUT_DIAG_BIN/test_marker_cutpoint" "$V264"; }
 gate_quickjump_worker() { cases 300 quickjump_worker_h264 quickjump_worker_mpeg2; }
-case_quickjump_worker_h264()  { need "$V264"; "$D/test_quickjump_worker" "$V264"; }
-case_quickjump_worker_mpeg2() { need "$M2V";  "$D/test_quickjump_worker" "$M2V"; }
+case_quickjump_worker_h264()  { need "$V264"; "$TTCUT_DIAG_BIN/test_quickjump_worker" "$V264"; }
+case_quickjump_worker_mpeg2() { need "$M2V";  "$TTCUT_DIAG_BIN/test_quickjump_worker" "$M2V"; }
 gate_duplicate_cut() { cases 300 duplicate_cut_beyond duplicate_cut_fits; }
-case_duplicate_cut_beyond() { need "$M2V"; need "$M2VFP"; "$D/test_duplicate_cut" "$M2V" "$M2VFP" action; }
-case_duplicate_cut_fits()   { need "$M2V"; need "$M2VFP"; "$D/test_duplicate_cut" "$M2V" "$M2VFP" action fits; }
-gate_pool_abort()            { "$D/test_pool_abort"; }
-gate_abort_after_finish()    { "$D/test_abort_after_finish"; }
-gate_cutlist_minsize()       { "$D/test_cutlist_minsize"; }
-gate_keyboard_shortcuts()    { "$D/test_keyboard_shortcuts"; }
-gate_output_name()           { "$D/test_output_name"; }
-gate_progressbar_reshow()    { "$D/test_progressbar_reshow"; }
-gate_silence_unavailable()   { "$D/test_silence_unavailable"; }
-gate_anomalyscan()           { "$D/test_anomalyscan"; }
-gate_audiorepair()           { "$D/test_audiorepair"; }
-gate_audiorepair_cut()       { "$D/test_audiorepair_cut"; }
-gate_donorfill()             { "$D/test_donorfill"; }
-gate_repairdialog_model()    { need "$TESTDATA/tux_test.264" "$TESTDATA/tux_test.ac3"; "$D/test_repairdialog_model"; }
+case_duplicate_cut_beyond() { need "$M2V"; need "$M2VFP"; "$TTCUT_DIAG_BIN/test_duplicate_cut" "$M2V" "$M2VFP" action; }
+case_duplicate_cut_fits()   { need "$M2V"; need "$M2VFP"; "$TTCUT_DIAG_BIN/test_duplicate_cut" "$M2V" "$M2VFP" action fits; }
+gate_pool_abort()            { "$TTCUT_DIAG_BIN/test_pool_abort"; }
+gate_abort_after_finish()    { "$TTCUT_DIAG_BIN/test_abort_after_finish"; }
+gate_cutlist_minsize()       { "$TTCUT_DIAG_BIN/test_cutlist_minsize"; }
+gate_keyboard_shortcuts()    { "$TTCUT_DIAG_BIN/test_keyboard_shortcuts"; }
+gate_output_name()           { "$TTCUT_DIAG_BIN/test_output_name"; }
+gate_progressbar_reshow()    { "$TTCUT_DIAG_BIN/test_progressbar_reshow"; }
+gate_silence_unavailable()   { "$TTCUT_DIAG_BIN/test_silence_unavailable"; }
+gate_anomalyscan()           { "$TTCUT_DIAG_BIN/test_anomalyscan"; }
+gate_audiorepair()           { "$TTCUT_DIAG_BIN/test_audiorepair"; }
+gate_audiorepair_cut()       { "$TTCUT_DIAG_BIN/test_audiorepair_cut"; }
+gate_donorfill()             { "$TTCUT_DIAG_BIN/test_donorfill"; }
+gate_repairdialog_model()    { need "$TESTDATA/tux_test.264" "$TESTDATA/tux_test.ac3"; "$TTCUT_DIAG_BIN/test_repairdialog_model"; }
 gate_demux_framerate()       { need "$DEMUX"; "$D/gate_demux_framerate.sh"; }
 gate_demux_sub_hi()          { need "$DEMUX"; "$D/gate_demux_sub_hi.sh"; }
 gate_demux_slotplan()        { need "$DEMUX"; "$D/gate_demux_slotplan.sh"; }
@@ -536,6 +539,7 @@ gate_ocr_glyphs_selftest() {
 gate_ffmpeg_edge_packets()   { need "$DEMUX"; "$D/gate_ffmpeg_edge_packets.sh" "$DEMUX"; }
 gate_audiofix_log_text()     { need "$DEMUX"; "$D/gate_audiofix_log_text.sh" "$DEMUX"; }
 gate_corpus_mirror()         { "$D/gate_corpus_mirror.sh" "$W"; }
+gate_paths()                 { "$D/gate_paths.sh" "$W"; }
 gate_audiofix_edge() { cases 120 audiofix_edge_ac3 audiofix_edge_mp2; }
 case_audiofix_edge_ac3()     { need "$AUDIOFIX" "$A264"; "$D/gate_audiofix_edge.sh" "$AUDIOFIX" "$A264" 768; }
 case_audiofix_edge_mp2()     { need "$AUDIOFIX" "$MP2";  "$D/gate_audiofix_edge.sh" "$AUDIOFIX" "$MP2" 576; }
@@ -556,7 +560,7 @@ gate_screenshots_script() {
 }
 gate_ac3fix_contract()       { need "$AC3FIX" "$DEMUX"; "$D/gate_ac3fix_contract.sh" "$AC3FIX" "$DEMUX" "$W"; }
 gate_logo()                  { "$D/gate_logo.sh" "$ROOT" "$W"; }
-gate_app_icon()              { "$D/test_app_icon"; }
+gate_app_icon()              { "$TTCUT_DIAG_BIN/test_app_icon"; }
 
 # ---- tier tux ----------------------------------------------------------------
 # Only the progressive fixture has a documented drop count (0, IDR start); the
@@ -569,11 +573,11 @@ gate_h264_leading()  { need "$V264" "$MBAFF" "$H265"
                        ffmpeg -y -v error -i "$V264"  -c copy -frames:v 2000 -f h264 "$W/prog.264"  || exit 1
                        ffmpeg -y -v error -i "$MBAFF" -c copy -frames:v 2000 -f h264 "$W/mbaff.264" || exit 1
                        ffmpeg -y -v error -i "$H265"  -c copy -frames:v 2000 -f hevc "$W/hevc.265"  || exit 1
-                       "$D/gate_h264_leading.sh" "$D/test_h264_leading" "$W/prog.264:0" "$W/mbaff.264" "$W/hevc.265"; }
-gate_sar()           { need "$V264"; "$D/test_sar" "$V264" 1.0; }
-gate_decode_cancel()     { need "$V264"; "$D/test_decode_cancel" "$V264" 1500; }
-gate_decode_cancel_yuv() { need "$V264"; "$D/test_decode_cancel_yuv" "$V264" 1500; }
-gate_adopt_paff()        { need "$PAFF"; "$D/test_adopt_paff" "$PAFF" 200; }
+                       "$D/gate_h264_leading.sh" "$TTCUT_DIAG_BIN/test_h264_leading" "$W/prog.264:0" "$W/mbaff.264" "$W/hevc.265"; }
+gate_sar()           { need "$V264"; "$TTCUT_DIAG_BIN/test_sar" "$V264" 1.0; }
+gate_decode_cancel()     { need "$V264"; "$TTCUT_DIAG_BIN/test_decode_cancel" "$V264" 1500; }
+gate_decode_cancel_yuv() { need "$V264"; "$TTCUT_DIAG_BIN/test_decode_cancel_yuv" "$V264" 1500; }
+gate_adopt_paff()        { need "$PAFF"; "$TTCUT_DIAG_BIN/test_adopt_paff" "$PAFF" 200; }
 # findIDRBefore = last true IDR at or before a display position; open GOP
 # (progressive H.264, HEVC CRA: IDR at 0 only) and closed GOP (PAFF). 600-AU
 # head slices hold 12 GOPs each, enough for the leading-picture cases.
@@ -581,21 +585,21 @@ gate_h26x_idr_before()   { need "$V264" "$PAFF" "$H265"
                            ffmpeg -y -v error -i "$V264" -c copy -frames:v 600 -f h264 "$W/prog.264" || exit 1
                            ffmpeg -y -v error -i "$PAFF" -c copy -frames:v 600 -f h264 "$W/paff.264" || exit 1
                            ffmpeg -y -v error -i "$H265" -c copy -frames:v 600 -f hevc "$W/hevc.265" || exit 1
-                           "$D/test_h26x_idr_before" "$W/prog.264" "$W/paff.264" "$W/hevc.265"; }
+                           "$TTCUT_DIAG_BIN/test_h26x_idr_before" "$W/prog.264" "$W/paff.264" "$W/hevc.265"; }
 # Raw ES without SPS timing: 25 fps assumed, not libav's 1200000/1.
 # A .info without frame_rate gives no rate (not TTESInfo's default 25).
 gate_framerate_assumed() { need "$TD/novui.264" "$TD/novui.265"
                            cp "$TD/novui.264" "$W/norate.264"
                            printf '[video]\nfile=norate.264\ncodec=h264\n' > "$W/norate.info"
-                           "$D/test_h26x_framerate" "$TD/novui.264=25:Assumed:log=no .info and no SPS timing" \
+                           "$TTCUT_DIAG_BIN/test_h26x_framerate" "$TD/novui.264=25:Assumed:log=no .info and no SPS timing" \
                                "$TD/novui.265=25:Assumed" \
                                "$W/norate.264=25:Assumed:log=.info without frame_rate and no SPS timing"; }
 # SRT parser, time lookup and cut (audit run 14): .srt files written by the harness.
-gate_subtitle_core()     { "$D/test_subtitle_core" "$W"; }
+gate_subtitle_core()     { "$TTCUT_DIAG_BIN/test_subtitle_core" "$W"; }
 # Logger (audit run 15, docs/code-map/logging.md). FATAL must also reach stderr.
 gate_logging() { cases 60 log_levels log_file_off log_libav_mpv log_rotation; }
 case_log_levels() {
-  "$D/test_logging" levels "$W/levels.log" 2>"$W/stderr" || exit 1
+  "$TTCUT_DIAG_BIN/test_logging" levels "$W/levels.log" 2>"$W/stderr" || exit 1
   grep -q "MARK-FATAL" "$W/stderr" || { echo "FAIL: the FATAL line did not reach stderr"; exit 1; }
   echo "PASS: the FATAL line reached stderr"
 }
@@ -614,17 +618,17 @@ log_left_alone() {   # $1 = log file, $2 = what ran
 }
 case_log_file_off() {
   log_settings_file_off
-  "$D/test_logging" fileoff || exit 1
+  "$TTCUT_DIAG_BIN/test_logging" fileoff || exit 1
   log_left_alone "$XDG_CACHE_HOME/ttcut-ng/logfile.log" "loading the settings (log file off)"
 }
-case_log_libav_mpv()    { "$D/test_logging" mpv "$W/mpv.log"; }
+case_log_libav_mpv()    { "$TTCUT_DIAG_BIN/test_logging" mpv "$W/mpv.log"; }
 # Two rotations without gzip on the PATH: every session must survive, as a
 # valid .gz, and no .uncompressed fallback may appear.
 case_log_rotation() {
   local L="$W/r/logfile.log" f
   mkdir -p "$W/r" "$W/nobin"
   echo "MARK-SESSION-A" > "$L"; echo "MARK-SESSION-B" > "$L.1"
-  for _ in 1 2; do PATH="$W/nobin" "$D/test_logging" rotate "$L" >/dev/null || exit 1; done
+  for _ in 1 2; do PATH="$W/nobin" "$TTCUT_DIAG_BIN/test_logging" rotate "$L" >/dev/null || exit 1; done
   grep -q "MARK-ROTATE-RUN" "$L.1" \
     && [ "$(gzip -dc "$L.2.gz" 2>/dev/null)" = "MARK-SESSION-A" ] \
     && [ "$(gzip -dc "$L.3.gz" 2>/dev/null)" = "MARK-SESSION-B" ] \
@@ -657,19 +661,19 @@ gate_log_qdebug_context() {
 gate_navigator_refresh() {
   need "$V264" "$A264"
   ttcut_project_xml "$V264" "$A264" deu 100:599 > "$W/p.ttcut"
-  LC_ALL=C.UTF-8 "$D/test_navigator_refresh" "$W/p.ttcut"
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_navigator_refresh" "$W/p.ttcut"
 }
 # A held slider shows pictures while it moves, not only after 50 ms of rest.
 gate_slider_drag() {
   need "$V264" "$A264"
   ttcut_project_xml "$V264" "$A264" deu 100:599 > "$W/p.ttcut"
-  LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/p.ttcut" 1 40 gate
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/p.ttcut" 1 40 gate
 }
 # The same for a mouse held in the groove (repeated page steps).
 gate_slider_hold() {
   need "$V264" "$A264"
   ttcut_project_xml "$V264" "$A264" deu 100:599 > "$W/p.ttcut"
-  LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/p.ttcut" 1 40 gatehold
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/p.ttcut" 1 40 gatehold
 }
 # Mouse wheel over the current frame: queued notches are not decoded one by
 # one; with FastSlider on every notch lands on an I-frame, with it off on the
@@ -677,15 +681,15 @@ gate_slider_hold() {
 gate_slider_wheel() {
   need "$V264" "$A264"
   ttcut_project_xml "$V264" "$A264" deu 100:599 > "$W/p.ttcut"
-  LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/p.ttcut" 1 40 gatewheel &&
-  LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/p.ttcut" 0 40 gatewheel
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/p.ttcut" 1 40 gatewheel &&
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/p.ttcut" 0 40 gatewheel
 }
 # FastSlider on: a click or jump shows its I-frame with the fast keyframe
 # decode (Tux H.265 4K: the exact path takes ~600-750 ms).
 gate_slider_click() {
   need "$H265" "${H265%.265}.ac3"
   ttcut_project_xml "$H265" "${H265%.265}.ac3" deu 100:599 > "$W/p.ttcut"
-  LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/p.ttcut" 1 40 gateclick
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/p.ttcut" 1 40 gateclick
 }
 # FastSlider on, behind the last I-frame: the End key on the slider and a
 # wheel notch reach the last I-frame (before 2026-10-18 nothing moved).
@@ -697,7 +701,7 @@ gate_slider_end() {
   ttcut_project_xml "$H265" "${H265%.265}.ac3" deu 100:599 > "$W/hevc.ttcut"
   for p in m2v h264 hevc; do
     echo "== $p"
-    LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/$p.ttcut" 1 40 gatesliderend || rc=1
+    LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/$p.ttcut" 1 40 gatesliderend || rc=1
   done
   return $rc
 }
@@ -707,7 +711,7 @@ gate_keyframe_preview_identity() {
   need "$V264" "$PAFF" "$MBAFF" "$H265"
   local f rc=0
   for f in "$V264" "$PAFF" "$MBAFF" "$H265"; do
-    "$D/test_keyframe_preview_identity" "$f" 20 || rc=1
+    "$TTCUT_DIAG_BIN/test_keyframe_preview_identity" "$f" 20 || rc=1
   done
   return $rc
 }
@@ -725,14 +729,14 @@ gate_mpeg2_end_frame() {
   ttcut_project_xml "$H265" "${H265%.265}.ac3" deu 100:599 > "$W/hevc.ttcut"
   for p in m2v m2vfp h264 paff mbaff hevc; do
     echo "== $p"
-    LC_ALL=C.UTF-8 "$D/test_slider_latency" "$W/$p.ttcut" 0 40 gateend || rc=1
+    LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_slider_latency" "$W/$p.ttcut" 0 40 gateend || rc=1
   done
   return $rc
 }
 # A logo area is reported as a profile only when the detector built one.
 gate_logo_roi() {
   need "$PRJ264"
-  LC_ALL=C.UTF-8 "$D/test_logo_roi" "$PRJ264"
+  LC_ALL=C.UTF-8 "$TTCUT_DIAG_BIN/test_logo_roi" "$PRJ264"
 }
 # Cancelling a video open or a project load leaves the item to its owner.
 gate_open_cancel() {
@@ -751,19 +755,19 @@ gate_open_cancel() {
 # open_cancel_index_264_late. No video stream may outlive a cancel.
 case_open_cancel_pending_fail() {
   need "$A264"; head -c 2000000 /dev/zero | tr '\0' 'U' > "$W/fail.264"; cp "$A264" "$W/fail.ac3"
-  "$D/test_open_cancel" pending "$W/fail.264" -1 0; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" pending "$W/fail.264" -1 0; }
 case_open_cancel_pending_cancel() {
   need "$M2V" "$MP2"; cp "$M2V" "$W/c.m2v"; cp "$MP2" "$W/c.mp2"
-  "$D/test_open_cancel" pending "$W/c.m2v" 20 0; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" pending "$W/c.m2v" 20 0; }
 case_open_cancel_index_264() {
   need "$V264"; cp "$V264" "$W/i.264"
-  "$D/test_open_cancel" index "$W/i.264"; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" index "$W/i.264"; }
 case_open_cancel_index_264_0ms() {
   need "$V264"; cp "$V264" "$W/i0.264"
-  "$D/test_open_cancel" index "$W/i0.264" 0; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" index "$W/i0.264" 0; }
 case_open_cancel_index_264_late() {
   need "$V264"; cp "$V264" "$W/il.264"
-  "$D/test_open_cancel" index "$W/il.264" late; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" index "$W/il.264" late; }
 # The owner deleting a task raced the pool's own aborted handler: SIGSEGV in
 # 5 of 30 runs of the index case (2026-10-17, before startOwned). 20 runs
 # catch a rate like that with about 97 %.
@@ -771,7 +775,7 @@ case_open_cancel_index_264_repeat() {
   need "$V264"; cp "$V264" "$W/ir.264"
   local i
   for i in $(seq 1 20); do
-    "$D/test_open_cancel" index "$W/ir.264" > "$W/ir.out" 2>&1 || { echo "run $i: rc=$?"; tail -3 "$W/ir.out"; return 1; }
+    "$TTCUT_DIAG_BIN/test_open_cancel" index "$W/ir.264" > "$W/ir.out" 2>&1 || { echo "run $i: rc=$?"; tail -3 "$W/ir.out"; return 1; }
   done
   echo "PASS: 20 of 20 runs"; }
 # A long audio track (30 x the Tux MP2, 86 MB), so the cancel lands inside
@@ -779,26 +783,26 @@ case_open_cancel_index_264_repeat() {
 case_open_cancel_audio_mp2() {
   need "$M2V" "$MP2"; cp "$M2V" "$W/a.m2v"
   local i; for i in $(seq 1 30); do cat "$MP2"; done > "$W/a.mp2"
-  "$D/test_open_cancel" audio "$W/a.m2v"; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" audio "$W/a.m2v"; }
 case_open_cancel_index_265() {
   need "$H265"; cp "$H265" "$W/i.265"
-  "$D/test_open_cancel" index "$W/i.265"; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" index "$W/i.265"; }
 case_open_cancel_pending_ok() {
   need "$M2V" "$MP2"; cp "$M2V" "$W/ok.m2v"; cp "$MP2" "$W/ok.mp2"
-  "$D/test_open_cancel" pending "$W/ok.m2v" -1 1; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" pending "$W/ok.m2v" -1 1; }
 case_open_cancel_pending_dialog() {
   need "$V264"; cp "$V264" "$W/gap.264"
   printf '[video]\nfile=gap.264\ncodec=h264\nframe_rate=50/1\n\n[warnings]\naudio_gap_frames=1000\n' > "$W/gap.info"
-  "$D/test_open_cancel" pending "$W/gap.264" -1 1; }
+  "$TTCUT_DIAG_BIN/test_open_cancel" pending "$W/gap.264" -1 1; }
 # 0 ms: the cancel lands while the tasks wait in or enter QThreadPool
 # (TTThreadTask::abort, see test_task_cleanup_order).
-case_open_cancel_fresh_0()     { need "$V264";   "$D/test_open_cancel" cancel "$V264" 0; }
-case_open_cancel_project_0()   { need "$PRJ264"; "$D/test_open_cancel" cancel "$PRJ264" 0; }
-case_open_cancel_unit()        { "$D/test_open_cancel" unit; }
-case_open_cancel_fresh_20()    { need "$V264";   "$D/test_open_cancel" cancel "$V264" 20; }
-case_open_cancel_fresh_100()   { need "$V264";   "$D/test_open_cancel" cancel "$V264" 100; }
-case_open_cancel_project_20()  { need "$PRJ264"; "$D/test_open_cancel" cancel "$PRJ264" 20; }
-case_open_cancel_project_100() { need "$PRJ264"; "$D/test_open_cancel" cancel "$PRJ264" 100; }
+case_open_cancel_fresh_0()     { need "$V264";   "$TTCUT_DIAG_BIN/test_open_cancel" cancel "$V264" 0; }
+case_open_cancel_project_0()   { need "$PRJ264"; "$TTCUT_DIAG_BIN/test_open_cancel" cancel "$PRJ264" 0; }
+case_open_cancel_unit()        { "$TTCUT_DIAG_BIN/test_open_cancel" unit; }
+case_open_cancel_fresh_20()    { need "$V264";   "$TTCUT_DIAG_BIN/test_open_cancel" cancel "$V264" 20; }
+case_open_cancel_fresh_100()   { need "$V264";   "$TTCUT_DIAG_BIN/test_open_cancel" cancel "$V264" 100; }
+case_open_cancel_project_20()  { need "$PRJ264"; "$TTCUT_DIAG_BIN/test_open_cancel" cancel "$PRJ264" 20; }
+case_open_cancel_project_100() { need "$PRJ264"; "$TTCUT_DIAG_BIN/test_open_cancel" cancel "$PRJ264" 100; }
 # acm-cut.sh must not rotate the caller's log (XDG_CACHE_HOME stands for ~/.cache).
 gate_acm_cut_isolated() {
   need "$V264" "$A264"; mkdir -p "$W/out" "$XDG_CACHE_HOME/ttcut-ng"
@@ -809,7 +813,7 @@ gate_acm_cut_isolated() {
   log_left_alone "$XDG_CACHE_HOME/ttcut-ng/logfile.log" "acm-cut.sh"
 }
 gate_framerate_hint()    { need "$TD/novui.264" "$TD/cqm.264"
-                           "$D/test_framerate_hint" "$TD/novui.264" "$TD/cqm.264" "$W"; }
+                           "$TTCUT_DIAG_BIN/test_framerate_hint" "$TD/novui.264" "$TD/cqm.264" "$W"; }
 # Frame rate without .info = SPS timing (raw H.264 r_frame_rate is 2x for
 # progressive and MBAFF); .info wins and a disagreement is logged.
 gate_h26x_framerate()    { need "$V264" "$MBAFF" "$PAFF" "$H265"
@@ -822,20 +826,20 @@ gate_h26x_framerate()    { need "$V264" "$MBAFF" "$PAFF" "$H265"
                            printf '[video]\nfile=mismatch.264\ncodec=h264\nframe_rate=30/1\n' > "$W/mismatch.info"
                            cp "$W/prog.264" "$W/norate.264"
                            printf '[video]\nfile=norate.264\ncodec=h264\n' > "$W/norate.info"
-                           "$D/test_h26x_framerate" "$W/prog.264=50:StreamTiming" "$W/mbaff.264=25:StreamTiming" \
+                           "$TTCUT_DIAG_BIN/test_h26x_framerate" "$W/prog.264=50:StreamTiming" "$W/mbaff.264=25:StreamTiming" \
                                "$W/paff.264=25:StreamTiming" "$W/hevc.265=50:StreamTiming" \
                                "$W/withinfo.264=50:Info" "$W/mismatch.264=30:Info:warn" \
                                "$W/norate.264=50:StreamTiming:log=.info without frame_rate, frame rate from the SPS timing"; }
 # Second case = bound B of the 2026-08-28 frame-index-bundle spec: with wrong
 # metadata the decode must fail fast, with one neighbour attempt and one error.
 gate_index_bundle_adopt() { cases 120 index_bundle_delivery index_bundle_wrong_metadata; }
-case_index_bundle_delivery()       { need "$PAFF"; "$D/test_index_bundle_adopt" "$PAFF" 200; }
-case_index_bundle_wrong_metadata() { need "$PAFF"; BREAK_METADATA=1 "$D/test_index_bundle_adopt" "$PAFF" 200; }
+case_index_bundle_delivery()       { need "$PAFF"; "$TTCUT_DIAG_BIN/test_index_bundle_adopt" "$PAFF" 200; }
+case_index_bundle_wrong_metadata() { need "$PAFF"; BREAK_METADATA=1 "$TTCUT_DIAG_BIN/test_index_bundle_adopt" "$PAFF" 200; }
 # The Tux timeline has no aspect switch: the gate is "exactly 0 transitions".
-gate_aspectscan_mpeg2()  { need "$M2V"; "$D/test_aspectscan_mpeg2" "$M2V" 2 0; }
+gate_aspectscan_mpeg2()  { need "$M2V"; "$TTCUT_DIAG_BIN/test_aspectscan_mpeg2" "$M2V" 2 0; }
 gate_aspect_window() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || exit 1
   read -r A B < "$W/aspect.expect"
-  "$D/test_aspect_window" "$W/aspect.m2v" "$A" "$B"; }
+  "$TTCUT_DIAG_BIN/test_aspect_window" "$W/aspect.m2v" "$A" "$B"; }
 # The harness needs a header list WITHOUT a sequence header (what a run reads
 # back after another instance overwrote its encode.m2v): the first GOP of the
 # fixture, from its group_start_code up to the next sequence_header_code.
@@ -847,8 +851,8 @@ gop = d.find(b'\x00\x00\x01\xb8'); seq = d.find(b'\x00\x00\x01\xb3', gop)
 assert gop > 0 and seq > gop, (gop, seq)
 open(sys.argv[2], 'wb').write(d[gop:seq])
 PY
-  "$D/test_seqheader_missing" "$W/noseq.m2v"; }
-gate_headerlist_eof()    { need "$M2V"; "$D/gate_headerlist_eof.sh" "$D/test_headerlist_eof" "$M2V"; }
+  "$TTCUT_DIAG_BIN/test_seqheader_missing" "$W/noseq.m2v"; }
+gate_headerlist_eof()    { need "$M2V"; "$D/gate_headerlist_eof.sh" "$TTCUT_DIAG_BIN/test_headerlist_eof" "$M2V"; }
 # TTMpeg2Decoder contracts (audit run 13): own TFrameInfo per decoder, the
 # right picture in a GOP without its own sequence header (the fixture with
 # the 50th sequence header removed), quick-jump thumbnail = picture at its
@@ -865,34 +869,34 @@ gop = d.find(b'\x00\x00\x01\xb8', i)
 assert gop > i
 open(sys.argv[2], 'wb').write(d[:i] + d[gop:])
 PY
-  "$D/test_mpeg2_decoder_contract" "$M2V" "$W/strip50.m2v"; }
+  "$TTCUT_DIAG_BIN/test_mpeg2_decoder_contract" "$M2V" "$W/strip50.m2v"; }
 # Two segments across the BLUE/BLACK/RED boundaries at 30 s and 31 s (50 fps).
-gate_segshape()  { need "$V264"; "$D/test_segshape" "$V264" 50 300 700 1450 1600; }
-gate_h264_seam() { need "$V264"; "$D/gate_h264_seam.sh" "$D/test_smartcut_seam" "$V264" 300 700 50; }
+gate_segshape()  { need "$V264"; "$TTCUT_DIAG_BIN/test_segshape" "$V264" 50 300 700 1450 1600; }
+gate_h264_seam() { need "$V264"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$V264" 300 700 50; }
 # Golden output of the H.264/H.265 bit-stream helpers, recorded with the
 # pre-unification bit layer (docs/superpowers/specs/2026-09-23-bitstream-unification-design.md).
 gate_h264_syntax_golden() {
   need "$V264" "$MBAFF" "$PAFF" "$H265"
-  "$D/test_h264_syntax_golden" "$CACHE" "$D/testdata/h264-syntax" "$W/es" > golden.out 2> golden.err
+  "$TTCUT_DIAG_BIN/test_h264_syntax_golden" "$CACHE" "$D/testdata/h264-syntax" "$W/es" > golden.out 2> golden.err
   diff -u "$D/testdata/h264-syntax/golden.txt" golden.out
 }
-gate_acmod_majority()    { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_acmod_majority" "$W/mixed.ac3"; }
+gate_acmod_majority()    { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$TTCUT_DIAG_BIN/test_acmod_majority" "$W/mixed.ac3"; }
 # Playback channel layout: the mapping, plus a live libmpv run on the same
 # mixed-acmod fixture that counts audio-output initialisations.
 gate_mpv_channels()      { make_mixed_ac3 "$W/mixed.ac3" || exit 1
   ffmpeg -y -v error -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=10" -ac 2 \
       -c:a mp2 -b:a 192k "$W/stereo.mp2" || exit 1
-  "$D/test_mpv_channels" "$W/mixed.ac3" "$W/stereo.mp2"; }
-gate_hint_column()       { need "$V264"; make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_hint_column" "$V264" "$W/mixed.ac3" "$W/hint"; }
+  "$TTCUT_DIAG_BIN/test_mpv_channels" "$W/mixed.ac3" "$W/stereo.mp2"; }
+gate_hint_column()       { need "$V264"; make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$TTCUT_DIAG_BIN/test_hint_column" "$V264" "$W/mixed.ac3" "$W/hint"; }
 gate_aspect_hint() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || exit 1
   read -r A B < "$W/aspect.expect"
-  "$D/test_aspect_hint" "$W/aspect.m2v" "$A" "$B" "$W/hint"; }
+  "$TTCUT_DIAG_BIN/test_aspect_hint" "$W/aspect.m2v" "$A" "$B" "$W/hint"; }
 gate_preview_clip_index() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || exit 1
   read -r A B < "$W/aspect.expect"
-  "$D/test_preview_clip_index" "$W/aspect.m2v" "$A" "$B" "$W/run"; }
+  "$TTCUT_DIAG_BIN/test_preview_clip_index" "$W/aspect.m2v" "$A" "$B" "$W/run"; }
 gate_preview_window_in_cut() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || exit 1
   read -r A B < "$W/aspect.expect"
-  "$D/test_preview_window_in_cut" "$W/aspect.m2v" "$A" "$B" "$W/run"; }
+  "$TTCUT_DIAG_BIN/test_preview_window_in_cut" "$W/aspect.m2v" "$A" "$B" "$W/run"; }
 # --auto-cut on a 4:3-start cut: the aspect warning must reach the log and the
 # run must end (a modal dialog would hang it until the timeout). LC_ALL=C.UTF-8
 # because the translator follows the system locale; the log file is on by
@@ -1069,34 +1073,34 @@ gate_aspect_autocut() { make_aspect_m2v "$W/aspect.m2v" "$W/aspect.expect" || ex
   [ ! -e "$W/out/aspect" ] || { echo "FAIL: intermediate ES written without extension"; exit 1; }
   [ -z "$(ls -A "$HOME")" ] || { echo "FAIL: files written to HOME:"; ls -la "$HOME"; exit 1; }
   echo "PASS: aspect warning logged, aspect.mkv written, HOME untouched"; }
-gate_audiocutter_paths() { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$D/test_audiocutter_paths" "$W/mixed.ac3" "$W/out"; }
+gate_audiocutter_paths() { make_mixed_ac3 "$W/mixed.ac3" || exit 1; "$TTCUT_DIAG_BIN/test_audiocutter_paths" "$W/mixed.ac3" "$W/out"; }
 # A subtitle path with a comma, a space and an umlaut (reference_mpv_loadfile_comma).
 gate_mpv_loadfile_args() { need "$V264" "$SRT"; mkdir -p "$W/kömma, tést"; cp "$SRT" "$W/kömma, tést/a,b_deu.srt"
                            ffmpeg -y -v error -f lavfi -i "testsrc=d=4:s=320x240:r=25" \
                                -f lavfi -i "sine=f=440:d=4" -f lavfi -i "sine=f=880:d=4" \
                                -map 0 -map 1 -map 2 -c:v mpeg2video -c:a mp2 "$W/two-audio.mkv" || exit 1
-                           "$D/test_mpv_loadfile_args" "$V264" "$W/kömma, tést/a,b_deu.srt" "$W/two-audio.mkv"; }
-gate_mpv_speed()           { need "$M2V" "$MP2"; "$D/test_mpv_speed" "$M2V" "$MP2"; }
-gate_subtitle_delay()      { need "$A264"; "$D/test_subtitle_delay" "$A264" "$W"; }
-gate_audiorepair_persist() { need "$TESTDATA/tux_test.ttcut"; "$D/test_audiorepair_persist" "$W"; }
-gate_donorfill_app() { need "$TESTDATA/tux_test.264"; "$D/test_donorfill_app" "$W"; }
+                           "$TTCUT_DIAG_BIN/test_mpv_loadfile_args" "$V264" "$W/kömma, tést/a,b_deu.srt" "$W/two-audio.mkv"; }
+gate_mpv_speed()           { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_mpv_speed" "$M2V" "$MP2"; }
+gate_subtitle_delay()      { need "$A264"; "$TTCUT_DIAG_BIN/test_subtitle_delay" "$A264" "$W"; }
+gate_audiorepair_persist() { need "$TESTDATA/tux_test.ttcut"; "$TTCUT_DIAG_BIN/test_audiorepair_persist" "$W"; }
+gate_donorfill_app() { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_donorfill_app" "$W"; }
 gate_screenshots_repair() { need "$TESTDATA/tux_test.264"; "$D/gate_screenshots_repair.sh" "$W"; }
-gate_track_persist()       { need "$TESTDATA/tux_test.264"; "$D/test_track_persist" "$W"; }
-gate_track_props()         { need "$TESTDATA/tux_test.264"; "$D/test_track_props" "$W"; }
-gate_track_gui()           { need "$TESTDATA/tux_test.264"; "$D/test_track_gui" "$W"; }
-gate_preview_drift_rows() { need "$TESTDATA/tux_test.264"; "$D/test_preview_drift_rows" "$W"; }
-gate_repair_window_edge() { need "$TESTDATA/tux_test.264"; "$D/test_repair_window_edge" "$W"; }
-gate_marker_delete_repair() { need "$TESTDATA/tux_test.264"; "$D/test_marker_delete_repair" "$W"; }
+gate_track_persist()       { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_track_persist" "$W"; }
+gate_track_props()         { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_track_props" "$W"; }
+gate_track_gui()           { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_track_gui" "$W"; }
+gate_preview_drift_rows() { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_preview_drift_rows" "$W"; }
+gate_repair_window_edge() { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_repair_window_edge" "$W"; }
+gate_marker_delete_repair() { need "$TESTDATA/tux_test.264"; "$TTCUT_DIAG_BIN/test_marker_delete_repair" "$W"; }
 gate_audio_order_reset()   { need "$M2V" "$MP2" "$SRT"; make_two_track_project "$W/roundtrip.ttcut"
-                             "$D/test_audio_order_reset" "$W/roundtrip.ttcut" "$SRT" "$W"; }
+                             "$TTCUT_DIAG_BIN/test_audio_order_reset" "$W/roundtrip.ttcut" "$SRT" "$W"; }
 gate_anomaly_trigger() { cases 600 anomaly_trigger_video anomaly_trigger_project anomaly_trigger_abort; }
-case_anomaly_trigger_video()   { need "$V264"; "$D/test_auto_anomaly_scan_trigger" video "$V264" "$W"; }
-case_anomaly_trigger_project() { need "$PRJ264"; cp "$PRJ264" "$W/p.ttcut"; "$D/test_auto_anomaly_scan_trigger" project-clean "$W/p.ttcut" "$W"; }
-case_anomaly_trigger_abort()   { need "$V264"; "$D/test_auto_anomaly_scan_trigger" project-abort-then-video "$V264" "$W"; }
-gate_cut_outcome()   { need "$V264" "$A264"; "$D/test_cut_outcome" "$V264" "$A264" "$W"; }
-gate_partial_track() { need "$V264" "$A264"; "$D/test_partial_track" "$V264" "$A264" "$W"; }
+case_anomaly_trigger_video()   { need "$V264"; "$TTCUT_DIAG_BIN/test_auto_anomaly_scan_trigger" video "$V264" "$W"; }
+case_anomaly_trigger_project() { need "$PRJ264"; cp "$PRJ264" "$W/p.ttcut"; "$TTCUT_DIAG_BIN/test_auto_anomaly_scan_trigger" project-clean "$W/p.ttcut" "$W"; }
+case_anomaly_trigger_abort()   { need "$V264"; "$TTCUT_DIAG_BIN/test_auto_anomaly_scan_trigger" project-abort-then-video "$V264" "$W"; }
+gate_cut_outcome()   { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_cut_outcome" "$V264" "$A264" "$W"; }
+gate_partial_track() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_partial_track" "$V264" "$A264" "$W"; }
 gate_project_roundtrip() { cases 600 project_roundtrip_264 project_roundtrip_m2v project_marker_dropped; }
-case_project_roundtrip_264() { need "$PRJ264"; "$D/test_project_roundtrip" "$PRJ264" "$W" rt264; }
+case_project_roundtrip_264() { need "$PRJ264"; "$TTCUT_DIAG_BIN/test_project_roundtrip" "$PRJ264" "$W" rt264; }
 # A project written while TTCut-ng still kept the old marker list: it loads
 # without a word about the <Marker> element, and the saved project has none.
 case_project_marker_dropped() {
@@ -1105,7 +1109,7 @@ case_project_marker_dropped() {
     | sed 's#</Cut>#</Cut><Marker><Order>0</Order><MarkerPos>150</MarkerPos><MarkerType>1</MarkerType></Marker>#' \
     > "$W/p.ttcut"
   grep -q "<Marker>" "$W/p.ttcut" || { echo "FAIL: test project has no <Marker>"; exit 1; }
-  "$D/test_project_roundtrip" "$W/p.ttcut" "$W" mk > "$W/rt.out" 2>&1 \
+  "$TTCUT_DIAG_BIN/test_project_roundtrip" "$W/p.ttcut" "$W" mk > "$W/rt.out" 2>&1 \
     || { cat "$W/rt.out"; exit 1; }
   if grep -q "<Marker>" "$W/mk-a.ttcut"; then echo "FAIL: the saved project still carries <Marker>"; exit 1; fi
   # What the parser says about an element it does not handle, or a broken one.
@@ -1116,79 +1120,79 @@ case_project_marker_dropped() {
 }
 gate_quality_check()      { need "$V264" "$A264"; "$D/gate_quality_check.sh" "$V264" "$A264" "$W"; }
 case_project_roundtrip_m2v() { need "$M2V" "$MP2"; make_two_track_project "$W/rt-two-track.ttcut"
-                               "$D/test_project_roundtrip" "$W/rt-two-track.ttcut" "$W" rtm2v; }
-gate_open_track_failure()  { need "$M2V" "$MP2"; "$D/test_open_track_failure" "$M2V" "$MP2" "$W"; }
-gate_extra_index_rank()    { need "$M2VFP"; "$D/test_extra_index_rank" "$M2VFP" 4; }
-gate_stale_abort()   { need "$M2V" "$MP2"; "$D/test_stale_abort" "$M2V" "$MP2" "$W"; }
+                               "$TTCUT_DIAG_BIN/test_project_roundtrip" "$W/rt-two-track.ttcut" "$W" rtm2v; }
+gate_open_track_failure()  { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_open_track_failure" "$M2V" "$MP2" "$W"; }
+gate_extra_index_rank()    { need "$M2VFP"; "$TTCUT_DIAG_BIN/test_extra_index_rank" "$M2VFP" 4; }
+gate_stale_abort()   { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_stale_abort" "$M2V" "$MP2" "$W"; }
 # The abort matrix, phase by phase (same invocations as gate_refactor_identity.sh's
 # harness suite). Several of these write into a fixed CLAUDE_TMP/cut-abort path.
-gate_audiocut_abort()    { need "$A264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$D/test_audiocut_abort" "$A264"; }
+gate_audiocut_abort()    { need "$A264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$TTCUT_DIAG_BIN/test_audiocut_abort" "$A264"; }
 gate_audioonlycut_abort() { cases 600 audioonlycut_none audioonlycut_audio audioonlycut_mux; }
-case_audioonlycut_none()  { need "$V264" "$A264"; "$D/test_audioonlycut_abort" "$V264" "$A264" "$W" none; }
-case_audioonlycut_audio() { need "$V264" "$A264"; "$D/test_audioonlycut_abort" "$V264" "$A264" "$W" audio; }
-case_audioonlycut_mux()   { need "$V264" "$A264"; "$D/test_audioonlycut_abort" "$V264" "$A264" "$W" mux; }
+case_audioonlycut_none()  { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_audioonlycut_abort" "$V264" "$A264" "$W" none; }
+case_audioonlycut_audio() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_audioonlycut_abort" "$V264" "$A264" "$W" audio; }
+case_audioonlycut_mux()   { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_audioonlycut_abort" "$V264" "$A264" "$W" mux; }
 gate_h26xcut_abort() { cases 900 h26xcut_none h26xcut_video h26xcut_audio h26xcut_mux; }
-case_h26xcut_none()  { need "$V264" "$A264"; "$D/test_h26xcut_abort" "$V264" "$A264" "$W" none; }
-case_h26xcut_video() { need "$V264" "$A264"; "$D/test_h26xcut_abort" "$V264" "$A264" "$W" video; }
-case_h26xcut_audio() { need "$V264" "$A264"; "$D/test_h26xcut_abort" "$V264" "$A264" "$W" audio; }
-case_h26xcut_mux()   { need "$V264" "$A264"; "$D/test_h26xcut_abort" "$V264" "$A264" "$W" mux; }
-gate_mkvmux_abort()  { need "$V264" "$A264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$D/test_mkvmux_abort" "$V264" "$A264" 50; }
-gate_mkvmux_inputs() { need "$V264" "$A264"; "$D/test_mkvmux_inputs" "$V264" "$A264" 50 "$W"; }
-gate_mkvmux_trackprops() { need "$V264" "$A264"; "$D/test_mkvmux_trackprops" "$V264" "$A264" "$W/s.srt" 50 "$W"; }
-gate_mka_interleave() { need "$A264"; "$D/test_mka_interleave" "$A264" "$W"; }
+case_h26xcut_none()  { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_h26xcut_abort" "$V264" "$A264" "$W" none; }
+case_h26xcut_video() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_h26xcut_abort" "$V264" "$A264" "$W" video; }
+case_h26xcut_audio() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_h26xcut_abort" "$V264" "$A264" "$W" audio; }
+case_h26xcut_mux()   { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_h26xcut_abort" "$V264" "$A264" "$W" mux; }
+gate_mkvmux_abort()  { need "$V264" "$A264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$TTCUT_DIAG_BIN/test_mkvmux_abort" "$V264" "$A264" 50; }
+gate_mkvmux_inputs() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_mkvmux_inputs" "$V264" "$A264" 50 "$W"; }
+gate_mkvmux_trackprops() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_mkvmux_trackprops" "$V264" "$A264" "$W/s.srt" 50 "$W"; }
+gate_mka_interleave() { need "$A264"; "$TTCUT_DIAG_BIN/test_mka_interleave" "$A264" "$W"; }
 gate_mpeg2cut_abort() { cases 900 mpeg2cut_none mpeg2cut_audio mpeg2cut_video mpeg2cut_mux; }
-case_mpeg2cut_none()  { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" none; }
-case_mpeg2cut_audio() { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" audio; }
-case_mpeg2cut_video() { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" video; }
-case_mpeg2cut_mux()   { need "$M2V" "$MP2"; "$D/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" mux; }
-gate_cutsequence_abort() { need "$V264" "$A264" "$M2V" "$MP2"; "$D/test_cutsequence_abort" "$V264" "$A264" "$M2V" "$MP2" "$W"; }
+case_mpeg2cut_none()  { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" none; }
+case_mpeg2cut_audio() { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" audio; }
+case_mpeg2cut_video() { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" video; }
+case_mpeg2cut_mux()   { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_mpeg2cut_abort" "$M2V" "$MP2" "$W" mux; }
+gate_cutsequence_abort() { need "$V264" "$A264" "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_cutsequence_abort" "$V264" "$A264" "$M2V" "$MP2" "$W"; }
 gate_previewcut_abort() { cases 600 previewcut_none previewcut_video previewcut_audio previewcut_fail previewcut_muxfail previewcut_muxfail_mpeg2 previewcut_noread previewcut_initcancel previewcut_audionoread previewcut_audionoread_mpeg2; }
-case_previewcut_none()  { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" none; }
-case_previewcut_video() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" video; }
+case_previewcut_none()  { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" none; }
+case_previewcut_video() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" video; }
 # Holds the preview dialog's single-clip rebuild against the clip the preview
 # TASK produced for the same cut - the two must not drift apart. Both codec
 # branches, because they share the fragments but not the audio cut.
 # Several audio tracks in the cut preview: the burst helpers check the track
 # they are given.
 gate_preview_audio_tracks() { cases 300 preview_audio_tracks_reconcile preview_audio_tracks_burst preview_audio_tracks_dialog preview_audio_tracks_dialogburst; }
-case_preview_audio_tracks_reconcile() { "$D/test_preview_audio_tracks" reconcile; }
+case_preview_audio_tracks_reconcile() { "$TTCUT_DIAG_BIN/test_preview_audio_tracks" reconcile; }
 case_preview_audio_tracks_burst() { need "$V264"; make_burst_pair "$W/quiet.ac3" "$W/burst.ac3" || exit 1
-  "$D/test_preview_audio_tracks" burst "$V264" "$W/quiet.ac3" "$W/burst.ac3" "$W"; }
+  "$TTCUT_DIAG_BIN/test_preview_audio_tracks" burst "$V264" "$W/quiet.ac3" "$W/burst.ac3" "$W"; }
 case_preview_audio_tracks_dialog() { need "$M2V" "$MP2"
-  "$D/test_preview_audio_tracks" dialog "$M2V" "$MP2" "$W"; }
+  "$TTCUT_DIAG_BIN/test_preview_audio_tracks" dialog "$M2V" "$MP2" "$W"; }
 case_preview_audio_tracks_dialogburst() { need "$V264"; make_burst_pair "$W/quiet.ac3" "$W/burst.ac3" || exit 1
-  "$D/test_preview_audio_tracks" dialogburst "$V264" "$W/quiet.ac3" "$W/burst.ac3" "$W"; }
+  "$TTCUT_DIAG_BIN/test_preview_audio_tracks" dialogburst "$V264" "$W/quiet.ac3" "$W/burst.ac3" "$W"; }
 gate_preview_clip() { cases 600 preview_clip_h264 preview_clip_mpeg2 \
   preview_clip_twotrack_h264 preview_clip_twotrack_mpeg2 \
   preview_clip_noaudio_h264 preview_clip_noaudio_mpeg2; }
 case_preview_clip_h264()  { need "$V264"; make_noise_ac3 "$W/noise.ac3" || exit 1
-  "$D/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
-case_preview_clip_mpeg2() { need "$M2V" "$MP2";   "$D/test_preview_clip" "$M2V" "$MP2" "$W"; }
+  "$TTCUT_DIAG_BIN/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
+case_preview_clip_mpeg2() { need "$M2V" "$MP2";   "$TTCUT_DIAG_BIN/test_preview_clip" "$M2V" "$MP2" "$W"; }
 # Two audio tracks from one file: for MPEG-2 the case where the two tracks'
 # intermediate files share a suffix and must not collide.
 case_preview_clip_twotrack_h264()  { need "$V264"; make_noise_ac3 "$W/noise.ac3" || exit 1
-  PREVIEW_CLIP_SECOND_AUDIO="$W/noise.ac3" "$D/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
+  PREVIEW_CLIP_SECOND_AUDIO="$W/noise.ac3" "$TTCUT_DIAG_BIN/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
 case_preview_clip_twotrack_mpeg2() { need "$M2V" "$MP2"
-  PREVIEW_CLIP_SECOND_AUDIO="$MP2" "$D/test_preview_clip" "$M2V" "$MP2" "$W"; }
+  PREVIEW_CLIP_SECOND_AUDIO="$MP2" "$TTCUT_DIAG_BIN/test_preview_clip" "$M2V" "$MP2" "$W"; }
 # The rebuild meets an unreadable audio track: reported, clip still made. The
 # harness takes the read permission off its audio argument, so it gets a copy.
 case_preview_clip_noaudio_h264()  { need "$V264"; make_noise_ac3 "$W/noise.ac3" || exit 1
-  PREVIEW_CLIP_AUDIO_NOREAD=1 "$D/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
+  PREVIEW_CLIP_AUDIO_NOREAD=1 "$TTCUT_DIAG_BIN/test_preview_clip" "$V264" "$W/noise.ac3" "$W"; }
 case_preview_clip_noaudio_mpeg2() { need "$M2V" "$MP2"; cp "$MP2" "$W/audio.mp2" || exit 1
-  PREVIEW_CLIP_AUDIO_NOREAD=1 "$D/test_preview_clip" "$M2V" "$W/audio.mp2" "$W"; }
-case_previewcut_audio() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" audio; }
-case_previewcut_fail()  { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" fail; }
-case_previewcut_muxfail() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" muxfail; }
-case_previewcut_muxfail_mpeg2() { need "$M2V" "$MP2"; "$D/test_previewcut_abort" "$M2V" "$MP2" "$W" muxfail; }
-case_previewcut_noread() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" noread; }
+  PREVIEW_CLIP_AUDIO_NOREAD=1 "$TTCUT_DIAG_BIN/test_preview_clip" "$M2V" "$W/audio.mp2" "$W"; }
+case_previewcut_audio() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" audio; }
+case_previewcut_fail()  { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" fail; }
+case_previewcut_muxfail() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" muxfail; }
+case_previewcut_muxfail_mpeg2() { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$M2V" "$MP2" "$W" muxfail; }
+case_previewcut_noread() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" noread; }
 # An audio track the preview cannot cut (the harness copies the audio and
 # takes the read permission off the copy): clips made, track reported.
-case_previewcut_audionoread() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" audionoread; }
-case_previewcut_audionoread_mpeg2() { need "$M2V" "$MP2"; "$D/test_previewcut_abort" "$M2V" "$MP2" "$W" audionoread; }
-case_previewcut_initcancel() { need "$V264" "$A264"; "$D/test_previewcut_abort" "$V264" "$A264" "$W" initcancel; }
+case_previewcut_audionoread() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" audionoread; }
+case_previewcut_audionoread_mpeg2() { need "$M2V" "$MP2"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$M2V" "$MP2" "$W" audionoread; }
+case_previewcut_initcancel() { need "$V264" "$A264"; "$TTCUT_DIAG_BIN/test_previewcut_abort" "$V264" "$A264" "$W" initcancel; }
 gate_smartcut_abort() { cases 600 smartcut_abort_h264 smartcut_abort_hevc; }
-case_smartcut_abort_h264() { need "$V264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$D/test_smartcut_abort" "$V264" 50; }
-case_smartcut_abort_hevc() { need "$H265"; mkdir -p "$GATES_ROOT/../cut-abort"; "$D/test_smartcut_abort" "$H265" 50; }
+case_smartcut_abort_h264() { need "$V264"; mkdir -p "$GATES_ROOT/../cut-abort"; "$TTCUT_DIAG_BIN/test_smartcut_abort" "$V264" 50; }
+case_smartcut_abort_hevc() { need "$H265"; mkdir -p "$GATES_ROOT/../cut-abort"; "$TTCUT_DIAG_BIN/test_smartcut_abort" "$H265" 50; }
 gate_encode_tempdir() { need "$M2V" "$MP2"; "$D/gate_encode_tempdir.sh"; }
 
 # ---- tier san ----------------------------------------------------------------
@@ -1281,7 +1285,7 @@ if [ $BUILD -eq 1 ]; then
     || { echo "BUILD FAILED - see $RUN/build.log"; tail -n 20 "$RUN/build.log"; exit 1; }
   # The build is incremental: a file that was not compiled in this run does
   # not repeat its warnings. The number of compiled files says how much the
-  # warning count covers - only after "rm -rf build" is it the whole tree.
+  # warning count covers - only after a clean build is it the whole tree.
   build_note="build: $(grep -c 'warning:' "$RUN/build.log") compiler warnings in $(grep -cE 'Building (C|CXX) object' "$RUN/build.log") files compiled in this run ($RUN/build.log)"
 else
   build_note="build: skipped (--no-build)"

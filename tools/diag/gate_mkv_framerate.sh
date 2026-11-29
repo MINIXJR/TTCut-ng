@@ -14,8 +14,10 @@
 #   tools/diag/gate_mkv_framerate.sh <workdir>
 set -u
 D="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tools/paths.sh
+. "$D/../paths.sh"
 W=${1:?usage: $0 <workdir>}
-BIN="$D/test_mkvmux"
+BIN="$TTCUT_DIAG_BIN/test_mkvmux"
 [ -x "$BIN" ] || { echo "SKIP: not built: $BIN"; exit 77; }
 command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null \
     || { echo "SKIP: ffmpeg/ffprobe missing"; exit 77; }

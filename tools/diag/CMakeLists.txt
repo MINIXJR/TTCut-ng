@@ -199,7 +199,7 @@ function(diag_tool name)
   add_executable(${name} EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/${name}.cpp ${srcs})
   set_target_properties(${name} PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/diag)
   target_include_directories(${name} PRIVATE ${ROOT})
   target_link_libraries(${name} PRIVATE Qt6::Core Qt6::Gui Threads::Threads)
   if(DT_AV)
@@ -585,10 +585,9 @@ add_custom_target(diag DEPENDS
 # --- the cut-abort harness suite -------------------------------------------
 # One command builds every harness the abort verification matrix runs, so a
 # matrix run can never test binaries left over from an earlier session. That
-# is not a hypothetical: diag_tool() writes its executables into this SOURCE
-# directory, .gitignore hides them (tools/diag/test_*) and the repository sets
-# status.showUntrackedFiles=no - a stale binary is invisible to `git status`
-# and runs happily. Naming the seven (now ten) targets by hand on the build
+# is not a hypothetical: diag_tool() writes its executables to build/diag
+# (until 2026-11 to this source directory, where .gitignore hid them), and a
+# stale one there is invisible to `git status` and runs happily. Naming the seven (now ten) targets by hand on the build
 # line already cost one full matrix run.
 #
 # A target of its own so the abort matrix has one short name to build, but NOT

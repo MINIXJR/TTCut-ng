@@ -16,7 +16,9 @@
 # Not in the run-gates.sh table: it needs a recording.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BIN="$ROOT/tools/diag/test_anomalyscan"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+BIN="$TTCUT_DIAG_BIN/test_anomalyscan"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/anomaly-real
 [ $# -eq 3 ] || { sed -n '2,16p' "$0"; exit 2; }
 [ -x "$BIN" ] || { echo "FAIL: $BIN missing - cmake --build build --target test_anomalyscan"; exit 1; }

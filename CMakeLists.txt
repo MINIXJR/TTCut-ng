@@ -19,6 +19,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# First, so a build directory in the wrong place writes nothing into the tree.
+include(cmake/PathGuard.cmake)
+
 # Self-healing compile_commands.json symlink: recreated on every reconfigure
 # so a stale or missing link at the project root never has to be fixed by
 # hand (clangd reads it from there).
@@ -40,6 +43,10 @@ string(REPLACE "-DNDEBUG" "" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_R
 string(REPLACE "-DNDEBUG" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
 
 set(CMAKE_AUTOMOC ON)
+# moc otherwise includes each header by a relative path from the build
+# directory, which does not resolve when build is a link to another place
+# (tools/dev-links.sh).
+set(CMAKE_AUTOMOC_PATH_PREFIX ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 # The .ui files live in ui/, sources include "ui_xxx.h" unqualified.
