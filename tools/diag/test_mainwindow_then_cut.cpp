@@ -40,7 +40,7 @@
 //
 // The project must CONTAIN a cut; without one there is nothing to preview or
 // cut and the harness stops. None of the tux projects in
-// tools/test-videos/cache carries one, so make a copy and add a <Cut> block
+// $TTCUT_VIDEOS carries one, so make a copy and add a <Cut> block
 // INSIDE the <Video> element (a sibling after </Video> is silently ignored -
 // that mistake cost a run):
 //

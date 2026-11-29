@@ -18,7 +18,9 @@ RUN_FULL=0
 for arg in "$@"; do
   [ "$arg" = "--full" ] && RUN_FULL=1
 done
-CACHE="$ROOT/tools/test-videos/cache"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+CACHE="$TTCUT_VIDEOS"
 mkdir -p "$WORK"
 PASS=0; FAIL=0
 ok()   { echo "PASS: $1"; PASS=$((PASS+1)); }

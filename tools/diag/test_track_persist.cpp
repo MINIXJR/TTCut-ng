@@ -46,9 +46,9 @@ static void check(bool ok, const QString& what)
 }
 
 static const QString kVideoFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.264");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.264");
 static const QString kAudioFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.ac3");
 
 static bool writeText(const QString& path, const QString& text)
 {

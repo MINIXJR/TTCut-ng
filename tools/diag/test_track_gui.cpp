@@ -83,11 +83,11 @@ int main(int argc, char** argv)
   QApplication app(argc, argv);
   if (argc < 2) { fprintf(stderr, "usage: %s <workdir>\n", argv[0]); return 2; }
 
-  const QString ac3Source = "/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3";
+  const QString ac3Source = TTCUT_SAMPLES_DIR "/tux_test.ac3";
   QDir dir(QString::fromLocal8Bit(argv[1]));
   QDir().mkpath(dir.absolutePath());
   for (const QString& e : dir.entryList(QDir::Files)) dir.remove(e);
-  QFile::link("/usr/local/src/TTCut-ng/tools/testdata/tux_test.264", dir.absoluteFilePath("trk.264"));
+  QFile::link(TTCUT_SAMPLES_DIR "/tux_test.264", dir.absoluteFilePath("trk.264"));
   QFile::link(ac3Source, dir.absoluteFilePath("trk_deu.ac3"));
   QFile::link(ac3Source, dir.absoluteFilePath("trk_eng.ac3"));
   writeFile(dir.absoluteFilePath("trk_a.srt"), "1\n00:00:00,000 --> 00:10:00,000\nAAA\n\n");

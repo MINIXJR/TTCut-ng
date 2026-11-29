@@ -17,7 +17,9 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=tools/diag/ttcut-project.sh
 . "$ROOT/tools/diag/ttcut-project.sh"
-CACHE="$ROOT/tools/test-videos/cache"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+CACHE="$TTCUT_VIDEOS"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/cut-identity
 export QT_QPA_PLATFORM=offscreen
 

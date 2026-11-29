@@ -505,9 +505,9 @@ static void testAcmodChangeRejected()
 // that block's own size.
 static void testMixedBitRate()
 {
-    const QString file = QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3");
+    const QString file = QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.ac3");
     if (!QFileInfo::exists(file)) {
-        check(false, "mixed bit rate: tools/testdata/tux_test.ac3 present");
+        check(false, "mixed bit rate: $TTCUT_SAMPLES/tux_test.ac3 present");
         return;
     }
     struct Case { qint64 from, to; quint8 mask; int frameBytes; const char* what; };

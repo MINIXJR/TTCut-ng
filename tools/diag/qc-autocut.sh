@@ -75,11 +75,13 @@ if [ -n "$PROJECT" ]; then
         exit 2
     fi
 else
-    # Referenzprojekt auf dem Testkorpus erzeugen (tools/test-videos/cache wird
+    # Referenzprojekt auf dem Testkorpus erzeugen ($TTCUT_VIDEOS wird
     # von tools/test-videos/make_test_video.sh gebaut). Die drei Schnitte sind
     # dieselben wie in tools/diag/test_mpeg2cut_abort.cpp, damit Harness und
     # Gate dieselben Sollwerte haben: 800+800+500 = 2100 Bilder à 25 fps.
-    C="$ROOT/tools/test-videos/cache"
+    # shellcheck source=tools/paths.sh
+    . "$ROOT/tools/paths.sh"
+    C="$TTCUT_VIDEOS"
     V="$C/tux_mpeg2_576i_pal_test.m2v"
     A="$C/tux_mpeg2_576i_pal_test.mp2"
     for f in "$V" "$A"; do

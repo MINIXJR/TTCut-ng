@@ -22,7 +22,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-TESTDATA_DIR="$SCRIPT_DIR/testdata"
+# shellcheck source=tools/diag/fixtures.sh
+. "$SCRIPT_DIR/diag/fixtures.sh"
+TESTDATA_DIR="$TTCUT_SAMPLES"
 REPAIR_ONLY=0
 if [[ "${1:-}" == "--repair-only" ]]; then
     REPAIR_ONLY=1
@@ -79,11 +81,13 @@ fi
 #-----------------------------------------------------------------------------
 mkdir -p "$TESTDATA_DIR"
 mkdir -p "$OUTPUT_DIR"
+STARTED=$(date +%s)
 
 #-----------------------------------------------------------------------------
-# Generate test video from Tux SVG (if not present or SVG is newer)
+# Generate test video from Tux SVG (if not present or the SVG changed)
 #-----------------------------------------------------------------------------
-if [[ ! -f "$VIDEO_FILE" || "$SVG_FILE" -nt "$VIDEO_FILE" ]]; then
+SVG_RECIPE=$(sha256sum < "$SVG_FILE")
+if fixture_stale "$VIDEO_FILE" "$SVG_RECIPE"; then
     echo "Generating test video from Tux SVG..."
 
     # Step 1: SVG -> PNG (720x576, PAL resolution)
@@ -144,6 +148,7 @@ if [[ ! -f "$VIDEO_FILE" || "$SVG_FILE" -nt "$VIDEO_FILE" ]]; then
     rm -rf "$TMP_AC3_DIR"
 
     rm -f "$TMP_PNG"
+    fixture_made "$VIDEO_FILE" "$SVG_RECIPE"
     echo "Test media generated: $VIDEO_FILE, $AUDIO_FILE"
 else
     echo "Test media up to date."
@@ -163,7 +168,6 @@ INFO_FILE="$TESTDATA_DIR/tux_test.info"
 echo "Creating .info file..."
 cat > "$INFO_FILE" << EOF
 # TTCut Elementary Stream Info File
-# Generated: $(date -Iseconds)
 # Source: synthetic Tux test video (tools/ttcut-screenshots.sh)
 
 [video]
@@ -268,7 +272,9 @@ fi
 # track a hole is filled from. Measured 2026-10-10: the scan reports the three
 # as "LFE", "stop" and "hole", the stop search and the fill search find them.
 #-----------------------------------------------------------------------------
-if [[ ! -f "$REPAIR_AUDIO" || ! -f "$REPAIR_DONOR" || "$0" -nt "$REPAIR_AUDIO" ]]; then
+# The recipe is the block from here to the line "end of the repair recipe".
+REPAIR_RECIPE=$(sed -n '/^# The recipe is the block/,/^# end of the repair recipe/p' "${BASH_SOURCE[0]}" | sha256sum)
+if fixture_stale "$REPAIR_AUDIO" "$REPAIR_RECIPE" || [[ ! -f "$REPAIR_DONOR" ]]; then
     echo "Generating the sound for the repair dialog's pictures..."
     BED="$TESTDATA_DIR/tux_repair_bed.wav"
     CHORD="0.06*(sin(2*PI*277*t)+sin(2*PI*331*t)+sin(2*PI*419*t)+sin(2*PI*523*t)+sin(2*PI*659*t))"
@@ -283,7 +289,9 @@ if [[ ! -f "$REPAIR_AUDIO" || ! -f "$REPAIR_DONOR" || "$0" -nt "$REPAIR_AUDIO" ]
     ffmpeg -y -hide_banner -loglevel warning -i "$BED" \
         -af "pan=stereo|c0=c0+0.707*c2|c1=c1+0.707*c2" -c:a mp2 -b:a 192k "$REPAIR_DONOR"
     rm -f "$BED"
+    fixture_made "$REPAIR_AUDIO" "$REPAIR_RECIPE"
 fi
+# end of the repair recipe
 
 sed -e "s|__VIDEO_PATH__|$VIDEO_FILE|g" \
     -e "s|__AUDIO_PATH__|$REPAIR_AUDIO|g" \
@@ -323,3 +331,4 @@ fi
 
 echo ""
 echo "Screenshots: $UPDATED updated, $UNCHANGED unchanged."
+fixtures_publish "$STARTED"

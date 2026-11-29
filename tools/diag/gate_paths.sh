@@ -61,6 +61,25 @@ o=$(cd "$ROOT" && grep -nE '(\$D|\$\{D\}|\$ROOT/tools/diag|^ *\.)/(test|probe|be
 [ -z "$o" ] && ok "no diagnostic program is started from the source tree" \
   || bad "started from the source tree: $(printf '%s\n' "$o" | wc -l) places, first: $(printf '%s\n' "$o" | head -1)"
 
+# The places of test videos and samples are named in paths.sh only.
+o=$(cd "$ROOT" && git grep -nE 'tools/(testdata|test-videos/cache)|SCRIPT_?DIR/(testdata|cache)' -- tools gui data common avstream extern CMakeLists.txt \
+      ':!tools/paths.sh' ':!tools/diag/gate_paths.sh' ':!*.md')
+[ -z "$o" ] && ok "no hard-coded place of test videos or samples" \
+  || bad "hard-coded fixture place: $(printf '%s\n' "$o" | wc -l) times, first: $(printf '%s\n' "$o" | head -1)"
+# A gate runs ttcut-screenshots.sh, which publishes to the NAS: not from a gate.
+# The line that starts the gates is run here with a printing stand-in.
+l=$(sed -n '/^  env -u LANGUAGE W=/p' "$ROOT/tools/diag/run-gates.sh")
+# shellcheck disable=SC2016   # for the inner bash
+o=$(W="$T" TTCUT_FIXTURES_NAS=/n/fix bash -c "${l%\\} bash -c 'echo \"[\${TTCUT_FIXTURES_NAS-unset}]\"'" 2>&1)
+[ "$o" = "[]" ] && ok "a gate sees an empty TTCUT_FIXTURES_NAS" || bad "gate environment: $o"
+# make_test_video.sh and ttcut-screenshots.sh run under set -e
+o=$(env -i PATH="$PATH" HOME="$T/home" TTCUT_FIXTURES="$T/fx" TTCUT_FIXTURES_NAS=/proc/nonexistent bash -c 'set -euo pipefail; . "$1"; mkdir -p "$TTCUT_FIXTURES"; echo a > "$TTCUT_FIXTURES/a"; fixtures_sync; fixtures_pending; fixtures_publish; echo end; TTCUT_FIXTURES=/proc/no/f; fixtures_sync; fixtures_publish; echo end2' _ "$ROOT/tools/diag/fixtures.sh" 2>&1); rc=$?
+[ $rc = 0 ] && [[ "$o" == *end*end2* ]] && ok "the fixture functions survive set -e" || bad "fixtures under set -e (rc $rc): $o"
+mkdir -p "$T/fx2/ro"; chmod a-w "$T/fx2/ro"
+o=$(env -i PATH="$PATH" HOME="$T/home" TTCUT_FIXTURES="$T/fx" TTCUT_FIXTURES_NAS="$T/fx2/ro" bash -c 'set -euo pipefail; . "$1"; fixtures_publish; echo end' _ "$ROOT/tools/diag/fixtures.sh" 2>&1); rc=$?
+chmod u+w "$T/fx2/ro"
+[ $rc = 0 ] && [[ "$o" == *"copying to the NAS failed"*end* ]] && ok "a failed publish is reported, not fatal" || bad "publish failure (rc $rc): $o"
+
 # ---- tools/dev-links.sh, in a throwaway tree --------------------------------
 tree() { rm -rf "$T/src" "$T/work" "$T/home/.ttcut-ng"; mkdir -p "$T/src/tools" "$T/src/docs" "$T/src/cmake"
          cp "$H" "$T/src/tools/"; cp "$ROOT/tools/dev-links.sh" "$T/src/tools/" 2>/dev/null

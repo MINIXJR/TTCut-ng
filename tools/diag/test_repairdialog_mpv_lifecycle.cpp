@@ -94,9 +94,9 @@
 #include "common/ttsettings.h"
 
 static const QString kAudioFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.ac3");
 static const QString kNonexistentFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test_DOES_NOT_EXIST_xyz123.ac3");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test_DOES_NOT_EXIST_xyz123.ac3");
 
 int main(int argc, char** argv)
 {

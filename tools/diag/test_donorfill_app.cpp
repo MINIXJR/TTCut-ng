@@ -1,7 +1,7 @@
 // The donor fill inside the application (spec 2026-10-10): which tracks can
 // be donors, the donor reference through track-list changes, the cut, the
 // project file and the repair dialog's fill view - offscreen, on the files
-// of make_donorfill_sample.sh (built if missing) and tools/testdata.
+// of make_donorfill_sample.sh (built if missing) and $TTCUT_SAMPLES.
 //
 //   usage: test_donorfill_app <workdir>
 //
@@ -280,7 +280,7 @@ static void testCut(const QString& workDir)
     QFile::remove(filled);
 }
 
-static const QString kVideoFile = QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.264");
+static const QString kVideoFile = QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.264");
 
 // Loads a project and waits for it; null when it did not load one item.
 static TTAVItem* loadProject(TTAVData& avData, const QString& projectPath)

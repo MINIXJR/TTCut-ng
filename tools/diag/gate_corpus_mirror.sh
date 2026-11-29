@@ -1,6 +1,7 @@
 #!/bin/bash
 # gate_corpus_mirror.sh - tools/diag/corpus.sh, the one-way sync of the NAS
-# corpus into its local mirror, on throwaway directories (no NAS needed):
+# corpus into its local mirror, and tools/diag/fixtures.sh, the sync of the
+# test videos and samples, on throwaway directories (no NAS needed):
 # first sync, no change, a changed and a removed file, path mapping; the
 # guards: an empty or missing source leaves the mirror untouched (with
 # --delete it would wipe it), a missing mirror disk creates nothing, a failed
@@ -60,6 +61,65 @@ $NAS/HD/rec/00001.ts" ]] && ok "rsync failure: NAS path" || bad "rsync failure: 
 dd if=/dev/urandom of="$T/nas/big.bin" bs=1M count=100 status=none
 ( run 'corpus_sync' > "$T/p1" ) & ( run 'corpus_sync' > "$T/p2" ) & wait
 cmp -s "$T/nas/big.bin" "$MIR/big.bin" && ! grep -q failed "$T/p1" "$T/p2" && grep -q "in sync" "$T/p1" "$T/p2" && ok "parallel syncs serialized" || bad "parallel: $(cat "$T/p1" "$T/p2")"
+
+# ---- tools/diag/fixtures.sh: local files are generated, so the sync keeps them
+X="$ROOT/tools/diag/fixtures.sh"
+# fx <commands> - after sourcing; N and L are the NAS and the local place
+N="$T/fnas"; L="$T/disk/f x"   # the space is deliberate
+fx() { env TTCUT_DEV_ENV=/dev/null TTCUT_FIXTURES="$L" TTCUT_FIXTURES_NAS="$N" bash -c '. "$1" || exit 9; eval "$2"' _ "$X" "$1" 2>&1; }
+ffresh() { fresh; mkdir -p "$N/videos" "$N/samples"; echo v > "$N/videos/a.264"; echo s > "$N/samples/b.ac3"; }
+
+ffresh; o=$(fx 'fixtures_sync'); rc=$?
+[ $rc = 0 ] && [ "$(cat "$L/videos/a.264")" = v ] && [ "$(cat "$L/samples/b.ac3")" = s ] && [[ "$o" == *"fixtures: "*"2 file(s) changed"* ]] \
+  && ok "fixtures: first sync copies" || bad "fixtures first sync (rc $rc): $o"
+echo n > "$N/videos/new.264"; o=$(fx 'fixtures_sync'); [ "$(cat "$L/videos/new.264")" = n ] && ok "keep mode copies new files" || bad "keep new: $o"
+echo "local and longer" > "$L/videos/a.264"; touch -d '+1 hour' "$L/videos/a.264"; echo mine > "$L/videos/own.264"
+o=$(fx 'fixtures_sync'); [ "$(cat "$L/videos/a.264")" = "local and longer" ] && ok "newer local file survives" || bad "newer local: $o"
+[ "$(cat "$L/videos/own.264")" = mine ] && ok "keep mode deletes nothing" || bad "keep deletes: $o"
+echo "regenerated, NAS newer" > "$N/samples/b.ac3"; touch -d '+2 hours' "$N/samples/b.ac3"
+o=$(fx 'fixtures_sync'); [ "$(cat "$L/samples/b.ac3")" = "regenerated, NAS newer" ] && ok "a newer NAS file replaces the local one" || bad "NAS newer: $o"
+
+ffresh; fx 'fixtures_sync' > /dev/null; echo mine > "$L/videos/own.264"; echo "changed here" > "$L/samples/b.ac3"; touch "$L/videos/a.264"
+o=$(fx 'fixtures_pending'); [ "$o" = "samples/b.ac3
+videos/own.264" ] && ok "pending lists a missing and a changed file, not one with only another mtime" || bad "pending: $o"
+echo "same size!!!" > "$L/samples/b.ac3"; echo "SAME SIZE!!!" > "$N/samples/b.ac3"; touch -d '2020-01-01' "$N/samples/b.ac3"
+o=$(fx 'fixtures_pending'); [[ "$o" == *samples/b.ac3* ]] && ok "pending compares the content, not only the size" || bad "pending same size: $o"
+o=$(fx 'fixtures_publish'); rc=$?
+[ $rc = 0 ] && [ "$(cat "$N/videos/own.264")" = mine ] && [ "$(cat "$N/samples/b.ac3")" = "same size!!!" ] && [[ "$o" == *"videos/own.264"* ]] \
+  && ok "publish copies what is pending" || bad "publish (rc $rc): $o"
+o=$(fx 'fixtures_publish; fixtures_pending'); [ -z "$o" ] && ok "second publish is silent" || bad "second publish: $o"
+echo newer > "$N/videos/own.264"; touch -d '+1 hour' "$N/videos/own.264"; o=$(fx 'fixtures_publish')
+[ "$(cat "$N/videos/own.264")" = newer ] && ok "publish does not overwrite a newer NAS file" || bad "publish over newer: $o"
+rm "$N/videos/a.264"; rm -f "$L/videos/own.264"; o=$(fx 'fixtures_publish'); [ -e "$N/videos/own.264" ] && [ -e "$N/videos/a.264" ] \
+  && ok "publish deletes nothing on the NAS" || bad "publish deletes: $o"
+
+# A generated file is out of date when its recipe changed, not when a checkout
+# gave the recipe a new time: worktrees share the files.
+echo out > "$L/videos/g.264"; G="$L/videos/g.264"
+st() { fx "fixture_stale '$G' $1 && echo stale || echo current"; }
+rm -f "$G"; [ "$(st r1)" = stale ] && ok "recipe: a missing file is out of date" || bad "recipe missing"
+echo out > "$G"; [ "$(st r1)" = current ] && [ "$(st r1)" = current ] && ok "recipe: an existing file without a record is taken as current" || bad "recipe adopt"
+[ "$(st r2)" = stale ] && [ "$(st r2)" = stale ] && [ "$(st r1)" = current ] && ok "recipe: another recipe makes it out of date, asking does not change that" || bad "recipe changed"
+fx "fixture_made '$G' r2" > /dev/null; [ "$(st r2)" = current ] && [ "$(st r1)" = stale ] && ok "recipe: recorded after generating" || bad "recipe recorded"
+: > "$G"; [ "$(st r2)" = stale ] && ok "recipe: an empty file is out of date" || bad "recipe empty"
+echo out > "$G"; o=$(fx fixtures_pending); [[ "$o" == *"videos/.made-from/g.264"* ]] && ok "recipe: the record goes to the NAS with the file" || bad "recipe pending: $o"
+touch "$L/videos/.made-from/g.264"; rm -rf "$L/videos/.made-from" "$G"
+
+# the NAS share is mounted but the folder is empty or gone
+echo k > "$L/videos/k.264"; mv "$N" "$N.away"
+o=$(fx 'fixtures_sync; echo "rc $?"; fixtures_pending; echo "rc $?"'); [ -s "$L/videos/k.264" ] && [[ "$o" == *"fixtures: NAS not reachable"* ]] && ok "missing NAS folder: local files stay" || bad "missing NAS folder: $o"
+find "$L" -type f -exec touch -d '-1 hour' {} +; now=$(date +%s); echo w > "$L/videos/written.264"; o=$(fx 'fixtures_publish '"$now"); rc=$?
+[ $rc = 0 ] && [ "$o" = "fixtures: NAS not reachable, not copied:
+  videos/written.264" ] && [ ! -e "$N" ] && ok "publish without NAS names what was written and creates nothing" || bad "publish without NAS (rc $rc): $o"
+mv "$N.away" "$N"
+NN=$N; N=""; o=$(fx 'fixtures_sync; fixtures_pending; fixtures_publish'); rc=$?; N=$NN
+[ $rc = 0 ] && [ -z "$o" ] && ok "without TTCUT_FIXTURES_NAS nothing happens" || bad "NAS unset (rc $rc): $o"
+LL=$L; L="$T/nodisk/f"; o=$(fx 'fixtures_sync'); rc=$?; [ $rc = 0 ] && [ ! -e "$T/nodisk" ] && [ -n "$o" ] && ok "missing disk: reported, nothing created" || bad "missing disk (rc $rc): $o"; L=$LL
+# 192.0.2.1 is a test address nobody answers on; a hard NFS mount would hang
+N=/net/192.0.2.1/x; t0=$SECONDS; o=$(timeout 30 env TTCUT_DEV_ENV=/dev/null TTCUT_FIXTURES="$L" TTCUT_FIXTURES_NAS="$N" bash -c '. "$1"; fixtures_sync; fixtures_pending; fixtures_publish' _ "$X" 2>&1); rc=$?
+[ $rc = 0 ] && [ $((SECONDS-t0)) -le 10 ] && [[ "$o" == *"fixtures: NAS not reachable"*"not copied:"* ]] && ok "dead NAS host: reported within seconds" || bad "dead host (rc $rc, $((SECONDS-t0)) s): $o"
+N=$NN; NAS=/net/192.0.2.1/x MIR=$T/disk/none; t0=$SECONDS; o=$(run 'corpus_sync')
+[ $((SECONDS-t0)) -le 5 ] && [ "$o" = "corpus: neither NAS nor mirror found" ] && ok "dead NAS host: the corpus sync goes on too" || bad "corpus dead host ($((SECONDS-t0)) s): $o"
 
 chmod -R u+w "${T:?}"; rm -rf "${T:?}"
 echo "RESULT: $P passed, $F failed"; [ "$F" = 0 ]

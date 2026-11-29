@@ -69,8 +69,8 @@ int main(int argc, char** argv)
   });
   driver.start(100);
 
-  const QString video = "/usr/local/src/TTCut-ng/tools/testdata/tux_test.264";
-  const QString audio = "/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3";
+  const QString video = TTCUT_SAMPLES_DIR "/tux_test.264";
+  const QString audio = TTCUT_SAMPLES_DIR "/tux_test.ac3";
   TTAVData av;
   { QEventLoop l; QObject::connect(&av, &TTAVData::threadPoolExit, &l, &QEventLoop::quit);
     QTimer::singleShot(30000, &l, &QEventLoop::quit); av.openAVStreams(video); l.exec(); }

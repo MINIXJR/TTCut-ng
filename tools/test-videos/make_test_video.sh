@@ -25,8 +25,9 @@
 #
 # Tux artwork (c) Larry Ewing. Used here for testing only.
 #
-# Outputs go to the gitignored ./cache/ subdirectory. Existing files are
-# reused (skip-if-present); pass --force to regenerate.
+# Outputs go to $TTCUT_VIDEOS (tools/paths.sh). Existing files are reused
+# (skip-if-present); pass --force to regenerate. What is new there is copied
+# to the NAS at the end when one is configured.
 #
 # NOTE: some raw-ES probes need a manually created .info file (frame-rate
 # override) sitting next to its cached video, e.g.
@@ -49,9 +50,12 @@ set -euo pipefail
 
 SCRIPT_PATH="$(realpath "${BASH_SOURCE[0]}")"
 SCRIPTDIR="$(dirname "$SCRIPT_PATH")"
-OUTDIR="$SCRIPTDIR/cache"
+# shellcheck source=tools/diag/fixtures.sh
+. "$SCRIPTDIR/../diag/fixtures.sh"
+OUTDIR="$TTCUT_VIDEOS"
 mkdir -p "$OUTDIR"
 cd "$OUTDIR"
+STARTED=$(date +%s)
 
 TUX_SVG="$(realpath "$SCRIPTDIR/../../ui/pixmaps/Tux.svg")"
 JM_LENCOD="/usr/local/src/jm-reference/bin/lencod_static"
@@ -63,11 +67,15 @@ if [[ "${1:-}" == "--force" ]]; then
     shift
 fi
 
-# Returns 0 (= skip generation) if $1 exists, has non-zero size, is newer
-# than the script itself, and FORCE is not set. Editing the script bumps its
-# mtime, so encoder-parameter changes invalidate cached outputs automatically.
+# Returns 0 (= skip generation) if $1 exists, was made by this version of the
+# script and FORCE is not set: editing the script changes its checksum, so
+# encoder-parameter changes invalidate cached outputs automatically.
+RECIPE=$(sha256sum < "$SCRIPT_PATH")
+TO_RECORD=()
 output_already_present() {
-    [[ $FORCE -eq 0 && -s "$1" && "$1" -nt "$SCRIPT_PATH" ]]
+    if [[ $FORCE -eq 0 ]] && ! fixture_stale "$1" "$RECIPE"; then return 0; fi
+    TO_RECORD+=("$1")
+    return 1
 }
 
 # skip_if_present <output> <label> <basename> <video_ext> <audio_ext|"">
@@ -345,6 +353,7 @@ generate_h264_1080i_paff() {
     }
     local ELAPSED=$(( $(date +%s) - START ))
     echo "    JM encode finished in ${ELAPSED}s"
+    rm -f data.txt log.dat stats.dat leakybucketparam.cfg   # JM's reports, written to the current directory
 
     echo "    Step 3/3: verify VUI + PAFF flags..."
     rm -f "$RAW"
@@ -580,4 +589,9 @@ case "$ARG" in
         ;;
 esac
 
+# Only what this run wrote: a variant may have been skipped (no JM encoder).
+for f in "${TO_RECORD[@]}"; do
+    if [[ -s "$f" && $(stat -c %Y "$f") -ge $STARTED ]]; then fixture_made "$f" "$RECIPE"; fi
+done
 echo "==> All requested generations complete."
+fixtures_publish "$STARTED"

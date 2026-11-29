@@ -71,9 +71,8 @@ Example: HEVC test file BLACK 1 starts visually at display position 1500. The ID
 ## Test-Run Workflow
 
 ```bash
-QT_QPA_PLATFORM=xcb /usr/local/src/TTCut-ng/ttcut-ng \
-  /usr/local/src/TTCut-ng/tools/test-videos/cache/<file>.ttcut \
-  > /usr/local/src/TTCut-ng/tools/test-videos/cache/search-<file>.log 2>&1
+. tools/paths.sh     # in the repository; sets TTCUT_VIDEOS
+build/ttcut-ng --project "$TTCUT_VIDEOS/<file>.ttcut" > search-<file>.log 2>&1
 
 # After running searches:
 grep -E 'BlackFrameSearch:|SceneChangeSearch:|LogoSearch:' search-<file>.log

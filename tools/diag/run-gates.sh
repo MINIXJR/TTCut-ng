@@ -1,7 +1,7 @@
 #!/bin/bash
 # run-gates.sh - builds and runs every self-verdicting harness and gate script
 # that needs nothing beyond the repository fixtures (the Tux set in
-# tools/test-videos/cache, tools/testdata, synthetic files), one PASS/FAIL/SKIP
+# $TTCUT_VIDEOS, $TTCUT_SAMPLES, synthetic files), one PASS/FAIL/SKIP
 # line per gate with its run time. Quality roadmap step 1
 # (docs/quality-roadmap.md): run before every merge to master and in the
 # release skill (step 5).
@@ -71,12 +71,12 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 D="$ROOT/tools/diag"
-CACHE="$ROOT/tools/test-videos/cache"
-# shellcheck source=tools/paths.sh
-. "$ROOT/tools/paths.sh"
+# shellcheck source=tools/diag/fixtures.sh
+. "$D/fixtures.sh"          # sources tools/paths.sh
+CACHE="$TTCUT_VIDEOS"
 # shellcheck source=tools/diag/ttcut-project.sh
 . "$D/ttcut-project.sh"
-TESTDATA="$ROOT/tools/testdata"
+TESTDATA="$TTCUT_SAMPLES"
 GATES_ROOT=/usr/local/src/CLAUDE_TMP/TTCut-ng/gates
 
 V264="$CACHE/tux_h264_1080p_progressive_test.264"   # 1080p50 progressive
@@ -1269,6 +1269,9 @@ RUN="$GATES_ROOT/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$RUN"
 echo "run directory: $RUN"
 load_start=$(load_note "at the start, before the build")
 echo "$load_start"
+fixtures_sync
+fixtures_note=$(fixtures_pending | tr '\n' ' ')
+[ -n "$fixtures_note" ] && echo "fixtures: not on the NAS yet: $fixtures_note"
 # Build and gates run outside the terminal's cgroup memory limit where
 # systemd-run is available (reference_konsole_memory_high_cgroup: a 1 GB
 # memory.high slows a full build by a factor of five and a mux by 25).
@@ -1303,7 +1306,9 @@ while read -r name tier secs targets; do
   # setting it wrote their .mpg into the real home directory on every run.
   # LANGUAGE unset: it outranks LC_ALL in Qt's UI-language list, so a
   # desktop's LANGUAGE=de would translate the texts a gate greps for.
-  env -u LANGUAGE W="$W" QT_QPA_PLATFORM=offscreen HOME="$W/home" XDG_CONFIG_HOME="$W/xdg-config" XDG_CACHE_HOME="$W/xdg-cache" \
+  # TTCUT_FIXTURES_NAS empty: the gates that run ttcut-screenshots.sh must not
+  # publish what they generate.
+  env -u LANGUAGE W="$W" TTCUT_FIXTURES_NAS= QT_QPA_PLATFORM=offscreen HOME="$W/home" XDG_CONFIG_HOME="$W/xdg-config" XDG_CACHE_HOME="$W/xdg-cache" \
     "${runner[@]}" timeout -k 10 "$secs" "$0" --exec "$name" < /dev/null > "$RUN/$name.log" 2>&1
   rc=$?
   dt=$(awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}')

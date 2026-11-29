@@ -39,7 +39,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=tools/paths.sh
 . "$ROOT/tools/paths.sh"
-C="$ROOT/tools/test-videos/cache"
+C="$TTCUT_VIDEOS"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/refactor-identity
 FIX="$WORK/fixtures"
 MIXED=/usr/local/src/CLAUDE_TMP/TTCut-ng/ac3fix-gate/fixtures/mixed.ac3
@@ -172,7 +172,7 @@ run_mtv() {
            tux_h264_1080i_paff_test.264 tux_h264_1080i_paff_test.ac3 tux_mpeg2_576i_fieldpic_test.m2v tux_mpeg2_576i_fieldpic_test.mp2 tux_logo.png tux_main.png; do
     cp "$REAL/$f" "$out/cache/$f"; done
   sleep 1; touch "$out/cache"/*   # newer than the script copy -> the skip path runs
-  local arg; for arg in h264 mpeg2_576i_fieldpic mpeg2; do bash "$out/mtv.sh" $arg > "$out/run-$arg.log" 2>&1; echo "rc=$?" >> "$out/run-$arg.log"; done
+  local arg; for arg in h264 mpeg2_576i_fieldpic mpeg2; do TTCUT_FIXTURES_NAS="" bash "$out/mtv.sh" $arg > "$out/run-$arg.log" 2>&1; echo "rc=$?" >> "$out/run-$arg.log"; done
   mkdir -p "$out/ttcut"; cp "$out/cache"/*.ttcut "$out/ttcut/" 2>/dev/null; ls -1 "$out/cache" > "$out/cache-listing.txt"; rm -rf "$out/cache" "$out/mtv.sh"
   for f in "$out"/run-*.log; do echo "$(basename "$f"): $(tail -n1 "$f")"; done
 }

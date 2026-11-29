@@ -201,6 +201,7 @@ function(diag_tool name)
   set_target_properties(${name} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/diag)
   target_include_directories(${name} PRIVATE ${ROOT})
+  target_compile_definitions(${name} PRIVATE TTCUT_SAMPLES_DIR="${TTCUT_SAMPLES}")
   target_link_libraries(${name} PRIVATE Qt6::Core Qt6::Gui Threads::Threads)
   if(DT_AV)
     target_link_libraries(${name} PRIVATE PkgConfig::AVLIBS)

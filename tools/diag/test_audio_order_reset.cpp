@@ -26,7 +26,7 @@
 // TWO audio tracks with distinct languages, the NON-preferred one FIRST so
 // step 0 proves the initial sort, plus a <Cut> block for phase B's real cut):
 //
-//   TMP=<scratch>; CACHE=tools/test-videos/cache
+//   TMP=<scratch>; CACHE=$TTCUT_VIDEOS
 //   cp $CACHE/tux_mpeg2_576i_pal_test.mp2 $TMP/tux_audio_eng.mp2
 //   cp $CACHE/tux_mpeg2_576i_pal_test.mp2 $TMP/tux_audio_deu.mp2
 //   cp $CACHE/tux_h264_1080p_progressive_test.srt $TMP/probe.srt

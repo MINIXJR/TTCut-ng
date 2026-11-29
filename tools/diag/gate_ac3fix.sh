@@ -22,13 +22,15 @@
 #                  (stereo<->5.1 transitions at constant frame size, plus a
 #                  truncated tail so the walker's end-of-file path is hit)
 #   empty.ac3      zero bytes
-# plus the Tux AC3 track from tools/test-videos/cache.  Delete WORK/fixtures
+# plus the Tux AC3 track from $TTCUT_VIDEOS.  Delete WORK/fixtures
 # to regenerate; do not do that between `run ref` and `run new`.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/ac3fix-gate
 FIX="$WORK/fixtures"
-TUX="$ROOT/tools/test-videos/cache/tux_h264_1080p_progressive_test.ac3"
+# shellcheck source=tools/paths.sh
+. "$ROOT/tools/paths.sh"
+TUX="$TTCUT_VIDEOS/tux_h264_1080p_progressive_test.ac3"
 
 make_fixtures() {
   [ -f "$FIX/mixed.ac3" ] && return 0

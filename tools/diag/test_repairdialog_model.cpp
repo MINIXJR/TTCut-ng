@@ -5,7 +5,7 @@
 // step is manual, see task-7-brief.md Step 5 - this only exercises the
 // data path).
 //
-// Fixture: tools/testdata/tux_test.264 (25 fps - ffprobe's r_frame_rate
+// Fixture: $TTCUT_SAMPLES/tux_test.264 (25 fps - ffprobe's r_frame_rate
 // shows 50/1 for the raw H.264 ES, but TTAVData/TTVideoStream::frameRate()
 // resolves the actual 25 fps, matching the documented "raw H.264 ES ->
 // r_frame_rate 2x real" quirk) + tux_test.ac3 (48 kHz AC3, same fixture
@@ -55,9 +55,9 @@ static void check(bool ok, const QString& what)
 }
 
 static const QString kVideoFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.264");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.264");
 static const QString kAudioFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.ac3");
 // Same synthetic 5.1 fixture (and same builder) test_anomalyscan uses - it is
 // the only material here that actually contains an anomaly for the scanner to
 // find. The burst is 0.2 s long: the scan drops LFE findings longer than

@@ -65,8 +65,8 @@ int main(int argc, char** argv)
   QDir dir(QString::fromLocal8Bit(argv[1]));
   QDir().mkpath(dir.absoluteFilePath("tmp"));
   for (const QString& e : dir.entryList(QDir::Files)) dir.remove(e);
-  QFile::link("/usr/local/src/TTCut-ng/tools/testdata/tux_test.264", dir.absoluteFilePath("trk.264"));
-  QFile::link("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3", dir.absoluteFilePath("trk_deu.ac3"));
+  QFile::link(TTCUT_SAMPLES_DIR "/tux_test.264", dir.absoluteFilePath("trk.264"));
+  QFile::link(TTCUT_SAMPLES_DIR "/tux_test.ac3", dir.absoluteFilePath("trk_deu.ac3"));
 
   const QString project = dir.absoluteFilePath("five.ttcut");
   {

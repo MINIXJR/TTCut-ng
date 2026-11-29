@@ -10,7 +10,7 @@
 //   1. Open a real AV item (video+audio, async thread pool), attach two
 //      TTAudioRepairItem entries, write the project, reload it into a fresh
 //      TTAVData, and compare every field.
-//   2. Load tools/testdata/tux_test.ttcut (no <Repair> element at all) and
+//   2. Load $TTCUT_SAMPLES/tux_test.ttcut (no <Repair> element at all) and
 //      confirm the repair list comes back empty.
 //   3. Load a hand-written project where the <Audio> element carries both an
 //      unrecognized child element and a <Repair> element, and confirm the
@@ -82,11 +82,11 @@ static void check(bool ok, const QString& what)
 }
 
 static const QString kVideoFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.264");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.264");
 static const QString kAudioFile =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ac3");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.ac3");
 static const QString kNoRepairProject =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/testdata/tux_test.ttcut");
+    QStringLiteral(TTCUT_SAMPLES_DIR "/tux_test.ttcut");
 
 // --- Case 1: write with three repair items on track 0 (unknown method,
 // default method, fade-out), reload, compare ---------------------------------
