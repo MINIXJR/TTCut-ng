@@ -198,7 +198,7 @@ _None._
     (PTS-Fenster-Copy wie beim Audio-Stream-Copy-Schnitt) und Mux in die
     Ausgabe-MKV.
   - Referenz-Mechanik: `mkvmerge --split parts:START-END` schneidet die
-    UT-Spur verlustfrei (siehe `/home/fpwild/Skripte/Ts2MKV.sh`, dort
+    UT-Spur verlustfrei (so im Konvertierskript des Users
     produktiv im Einsatz); in TTCut-ng wäre der libav-Weg analog zum
     Audio-Schnitt (Pakete im Zeitfenster kopieren, PTS versetzen).
   - Materiallage (gemessen 2026-08-16): 15 von 21 lokalen Aufnahmen tragen
@@ -1135,7 +1135,8 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
 
 - **Verification-Test-Policy: Tux-Videos bevorzugen**
   - Bei Cut-Verification + Pipeline-Validation IMMER zuerst die Tux-Test-Videos verwenden
-    (`tools/test-videos/cache/tux_*`). Kompakt (8-85 MB), reproduzierbar, im Repo.
+    (`$TTCUT_VIDEOS/tux_*`, Ort: `tools/paths.sh`). Kompakt (8-135 MB), erzeugt von
+    `tools/test-videos/make_test_video.sh`, nicht im Repo.
   - Original-User-Videos nur bei neuen Problemen, die kein Tux-Test-Video reproduziert.
     Bei jedem solchen Fall ein neues Tux-Test-Video erzeugen (via `make_test_video.sh` o.ä.).
   - **Teilweise gelöst:** Tux-`.ttcut`-Files haben nach wie vor keine
@@ -1452,7 +1453,7 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
     ```
 
     Dazu ein beliebiges 120-s-Video als Bildspur (z.B.
-    `tools/test-videos/cache/tux_h264_1080p_progressive_test.264`) und eine
+    `$TTCUT_VIDEOS/tux_h264_1080p_progressive_test.264`) und eine
     `.ttcut` mit `<Video>`/`<Audio>` darauf.
 
   **Vorrangige Hypothese für das echte Knacksen ist damit die Wiedergabekette
