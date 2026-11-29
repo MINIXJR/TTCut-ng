@@ -1,5 +1,5 @@
 ---
-base_commit: 59e7d64d802a1e29111ec7956ff891485d1f6966
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
 last_verified: 2026-11-07
 sources:
   - common/ttmessagelogger.h

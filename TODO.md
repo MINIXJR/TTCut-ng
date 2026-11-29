@@ -37,7 +37,7 @@ _None._
   geändert wird.
 - **Mehrere Tonspuren: „Aktueller Frame“, Burst-Prüfung**
   (Anwender, 2026-11-09). Der Teil Vorschau ist erledigt (2026-11-28,
-  Zweig `feature/preview-multitrack-audio`, `docs/completed-work.md`). Anlass: Aufnahmen
+  `dda9cd75`, `docs/completed-work.md`). Anlass: Aufnahmen
   mit deutscher und englischer Spur — heute ist überall nur die Spur mit
   Index 0 hörbar bzw. geprüft (außer in der Vorschau). Index 0 ist die oberste Zeile der Tonliste
   (einmal beim Laden sortiert, danach tauschen die Auf/Ab-Knöpfe in

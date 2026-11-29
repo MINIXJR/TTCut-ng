@@ -1,6 +1,6 @@
 ---
-base_commit: 59e7d64d802a1e29111ec7956ff891485d1f6966
-last_verified: 2026-11-07
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
+last_verified: 2026-11-29
 sources:
   - data/ttavdata.cpp
   - data/ttavdata.h
@@ -75,7 +75,7 @@ flowchart TD
   MP2X["MPEG-2 parser<br/>extraIndices()"]
   EXTRA["mExtraFrameIndices"]
   CEFB["countExtraFramesBefore"]
-  PROD["Producers (7 call sites)<br/>onDoCut (GUI-Thread, MPEG-2) ·<br/>TTH26xCutTask::runCut (Worker) ·<br/>TTAudioOnlyCutTask::runAudioCut (Worker) ·<br/>TTCutPreviewTask (Segmentschleife + createH264PreviewClip) ·<br/>ttRebuildMpeg2PreviewClip · ttRebuildSmartCutPreviewClip"]
+  PROD["Producers (4 call sites)<br/>onDoCut (GUI-Thread, MPEG-2) ·<br/>TTH26xCutTask::runCut (Worker) ·<br/>TTAudioOnlyCutTask::runAudioCut (Worker) ·<br/>ttFinishPreviewClip (alle Vorschau-Clips)"]
   VKL["videoKeepList<br/>(sec, extra-corrected)"]
   DELAY["wirksamer Delay je Spur<br/>getDelayMs + .info start_offset<br/>(TTESInfo::effectiveAudioDelayMs)"]
   PLAN["planAudioCut"]
@@ -112,7 +112,7 @@ flowchart TD
 | `MP2X → EXTRA` | Für MPEG-2 hat der Bitstream-Parser **Vorrang vor `.info`**: `loadExtraFrameIndices` bevorzugt `TTMpeg2VideoStream::extraIndices()` (Anzeige-Index-Raum, Feldbild-Zweiteinträge, siehe `mpeg2-cut.md`) vor den `.info`-Kandidaten (Roh-AU-Raum, PTS-Heuristik). **Die beiden Räume fallen bei MPEG-2 zusammen** (gemessen 2026-07-26 an Comedy Central SD576i25, 1,29 GB TS: `ttcut-pts-analyze`s `doubled_pts_aus` und `extraIndices()` sind elementweise identisch — 150 Positionen, 444…74288). Der Vorrang ist also eine **Verlässlichkeits**-, keine Raum-Entscheidung: der Bitstream-Parser liest die Feldbild-Struktur direkt, die `.info`-Kandidaten stammen aus einer PTS-Heuristik. Bei H.264-PAFF fallen die Räume dagegen auseinander (jedes Halbbild eine eigene AU) — dort greift die raw→merged-Übersetzung. Die MPEG-2-Parser-Bevorzugung sitzt in `loadExtraFrameIndices` selbst (nicht mehr als reiner Nur-wenn-leer-Fallback). |
 | `EXTRA → CEFB` | Sortierte Extra-Index-Liste; `countExtraFramesBefore(idx)` delegiert an die gemeinsame `ttCountBelow(ascending, idx)` (`avstream/ttcommon.h`, `std::lower_bound`) — dieselbe Implementierung wie `TTMpeg2VideoStream::extrasBefore()` (`mpeg2-cut.md`). Zählt die Einträge `< idx`. Invariante: Liste aufsteigend sortiert. |
 | `CEFB → VKL` | Extra-Anzahl `N`; Zeit = `(index − N)/fps`. Cut-Out nutzt `index+1` (Grenze **hinter** den letzten behaltenen Frame). Bildet den aufgeblähten Anzeige-Index auf echte Audiozeit ab. |
-| `PROD → VKL` | Alle Final-Cut-Produzenten bauen die (start,end)-Sekundenliste **einheitlich** über `buildVideoKeepList`, ohne Delay. `TTAVData::onDoCut` (MPEG-2) baut `VKL` und ruft `cutAudioTracks` im selben Funktionskörper, synchron im GUI-Thread, noch bevor der Pool für die Video-Task startet. `TTAVData::doH264Cut`/`doAudioOnlyCut` bauen `VKL` ebenfalls im GUI-Thread, reichen sie aber nur noch als Wertkopie in `TTH26xCutParams`/`TTAudioOnlyCutParams` weiter — der eigentliche `cutAudioTracks`-Aufruf sitzt in `TTH26xCutTask::runCut` (`data/tth26xcuttask.cpp`) bzw. `TTAudioOnlyCutTask::runAudioCut` (`data/ttaudioonlycuttask.cpp`), beide auf einem Pool-Worker-Thread. Seit 2026-09-22 gilt das für **alle** Produzenten: die beiden Vorschau-Pfade (`TTCutPreviewTask::createH264PreviewClip`, `ttRebuildSmartCutPreviewClip`) bauten ihre Liste bis dahin roh ohne Extra-Korrektur und rufen jetzt ebenfalls `buildVideoKeepList` + `cutAudioTracks` (Option A, siehe Redundanz-Abschnitt). `TTCutPreviewTask`s MPEG-2-Segment-Zweig und `ttRebuildMpeg2PreviewClip` taten das schon vorher. `TTH26xCutTask::runCut` ändert die übergebene Liste vor dem `cutAudioTracks`-Aufruf noch: weicht der tatsächliche Smart-Cut-Ausgabebereich (`actualOutputFrameRanges`) im Anfang ab (B-Frame-Reorder-Verschiebung), wird `keepList[i].first` auf den tatsächlichen Anfang gesetzt; sonst bleibt die Liste unverändert. |
+| `PROD → VKL` | Alle Final-Cut-Produzenten bauen die (start,end)-Sekundenliste **einheitlich** über `buildVideoKeepList`, ohne Delay. `TTAVData::onDoCut` (MPEG-2) baut `VKL` und ruft `cutAudioTracks` im selben Funktionskörper, synchron im GUI-Thread, noch bevor der Pool für die Video-Task startet. `TTAVData::doH264Cut`/`doAudioOnlyCut` bauen `VKL` ebenfalls im GUI-Thread, reichen sie aber nur noch als Wertkopie in `TTH26xCutParams`/`TTAudioOnlyCutParams` weiter — der eigentliche `cutAudioTracks`-Aufruf sitzt in `TTH26xCutTask::runCut` (`data/tth26xcuttask.cpp`) bzw. `TTAudioOnlyCutTask::runAudioCut` (`data/ttaudioonlycuttask.cpp`), beide auf einem Pool-Worker-Thread. Seit 2026-09-22 gilt das für **alle** Produzenten: die beiden Vorschau-Pfade (`TTCutPreviewTask::createH264PreviewClip`, `ttRebuildSmartCutPreviewClip`) bauten ihre Liste bis dahin roh ohne Extra-Korrektur und rufen seither ebenfalls `buildVideoKeepList` + `cutAudioTracks` (Option A, siehe Redundanz-Abschnitt); seit 2026-11-28 tun das alle vier Vorschau-Pfade an einer Stelle, `ttFinishPreviewClip` (alle Spuren, über die All-Tracks-Überladung). `TTH26xCutTask::runCut` ändert die übergebene Liste vor dem `cutAudioTracks`-Aufruf noch: weicht der tatsächliche Smart-Cut-Ausgabebereich (`actualOutputFrameRanges`) im Anfang ab (B-Frame-Reorder-Verschiebung), wird `keepList[i].first` auf den tatsächlichen Anfang gesetzt; sonst bleibt die Liste unverändert. |
 | `DELAY → PLAN` | **Wirksamer** Delay in ms = Benutzer-Delay (`TTAudioItem::getDelayMs`) + Startversatz der Tondatei aus der `.info` (`audio_N_start_offset_ms`, über `TTESInfo::effectiveAudioDelayMs(userDelay, Videopfad, Tonpfad)`, Zuordnung über den Dateinamen; 0 ohne `.info` oder ohne Schlüssel). Der Startversatz ist der Rest unter einem Tonrahmen, den `ttcut-demux` nicht schneiden kann (Slot-Regel, `ttcut-demux.md`); gleiches Vorzeichen wie der Delay. Als `delaySec` von den Segmentzeiten **subtrahiert** (mkvmerge-Konvention: positiv = Spur spielt später, Quellfenster rückt früher). Pro Tonspur eigener Wert; beide Aufrufer (`cutAudioTracks`, Drift-Spalte in `onCutPreviewFinished`) rechnen ihn gleich. Drehfeld und Projektdatei zeigen weiter nur den Benutzerwert. Derselbe Startversatz fließt außerdem in die erwartete Verschiebung der Reparaturart donor-fill (`TTAVItem::expectedDonorShift`, Versatz der reparierten Spur minus Versatz der Spenderspur) — nur Planung der Reparatur, nicht der Schnittzeit. Gemessen 2026-10-08 (05x08, Bilder 500–2000, `av_chain_check.py`): ohne den Versatz MP2 −20 / AC3 −4 ms, mit ihm +4 / −4 ms. |
 | `VKL → PLAN` | (start,end) Sekunden je Segment, extra-korrigiert, **noch ohne Delay**. Kontrakt: bereits anzeige-/B-Frame-korrekt — `planAudioCut` verschiebt nur, prüft nicht. |
 | `PLAN → KEEP` | (start,end) auf das **Audio-Frame-Raster** gerundet (Vielfache der Frame-Dauer = `frame_time` von Kopf 0, Samples / Abtastrate: MP2@48k = 24 ms, AC3@48k = 32 ms, MP2@44,1k = 26,122 ms — audio-es-input.md). Feed-Forward: `numFrames` je Segment so gewählt, dass die kumulierte Audiolänge der Videolänge folgt. |
@@ -310,11 +310,10 @@ flowchart TD
   nach `TTAudioOnlyCutTask::runAudioCut` (`data/ttaudioonlycuttask.cpp`)
   verschoben — beide jetzt auf einem Pool-Worker-Thread statt im GUI-Thread.
   `buildVideoKeepList` bleibt in `doH264Cut`/`doAudioOnlyCut` (GUI-Thread) und
-  wird per Wertkopie in die Task-Params gereicht. Zählung aktuell (verifiziert):
-  **7** `cutAudioTracks`-Aufrufstellen — `onDoCut`, `TTH26xCutTask::runCut`,
-  `TTAudioOnlyCutTask::runAudioCut`, `TTCutPreviewTask` (Segmentschleife und
-  seit 2026-09-22 auch `createH264PreviewClip`), `ttRebuildMpeg2PreviewClip`,
-  `ttRebuildSmartCutPreviewClip` — die Spine selbst
+  wird per Wertkopie in die Task-Params gereicht. Zählung aktuell (verifiziert
+  2026-11-29): **4** `cutAudioTracks`-Aufrufstellen — `onDoCut`,
+  `TTH26xCutTask::runCut`, `TTAudioOnlyCutTask::runAudioCut` und, für alle vier
+  Vorschau-Pfade, `ttFinishPreviewClip` — die Spine selbst
   (`TTAVData::cutAudioTracks`) ist unverändert die einzige Implementierung.
   Für Untertitel gilt seit derselben Umstellung dieselbe Konsolidierung über
   `TTAVData::cutSubtitleTracks`, das `TTCutSubtitleTask` ersetzt (siehe
@@ -324,8 +323,8 @@ flowchart TD
   bauten ihre Keep-List von Hand ohne Extra-Frame-Korrektur, und der Neubau rief
   zusätzlich den 3-Arg-`TTAudioCutter::cut` — ohne Rasterung, acmod-
   Vereinheitlichung und Spur-Delay. Beide gehen jetzt über `buildVideoKeepList`
-  + `cutAudioTracks` wie jeder Endschnitt-Produzent; die Zählung steht damit bei
-  **7** Aufrufstellen. Begründung war der gemessene Defekt: ein neu gebauter Clip
+  + `cutAudioTracks` wie jeder Endschnitt-Produzent (seit 2026-11-28 über
+  `ttFinishPreviewClip`). Begründung war der gemessene Defekt: ein neu gebauter Clip
   trug einen AC3-Formatwechsel, den der Clip der Task nicht trug, und verlor den
   eingestellten Spur-Delay.
   Belege: Task-Ausgabe vor/nach dem Umbau **byte-gleich** auf progressiv, MBAFF,

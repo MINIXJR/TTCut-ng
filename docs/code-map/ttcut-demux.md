@@ -1,5 +1,5 @@
 ---
-base_commit: 841ab89868eb227a7db706cc3a921246e6b4550b
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
 last_verified: 2026-11-21
 sources:
   - tools/ttcut-demux/ttcut-demux

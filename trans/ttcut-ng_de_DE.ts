@@ -2675,17 +2675,17 @@ Ausgabedatei:
 <context>
     <name>TTCutPreview</name>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="434"/>
-        <location filename="../gui/ttcutpreview.cpp" line="459"/>
-        <location filename="../gui/ttcutpreview.cpp" line="484"/>
-        <location filename="../gui/ttcutpreview.cpp" line="526"/>
-        <location filename="../gui/ttcutpreview.cpp" line="1046"/>
+        <location filename="../gui/ttcutpreview.cpp" line="436"/>
+        <location filename="../gui/ttcutpreview.cpp" line="461"/>
+        <location filename="../gui/ttcutpreview.cpp" line="486"/>
+        <location filename="../gui/ttcutpreview.cpp" line="528"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1048"/>
         <source>Play</source>
         <translation>Start</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="431"/>
-        <location filename="../gui/ttcutpreview.cpp" line="475"/>
+        <location filename="../gui/ttcutpreview.cpp" line="433"/>
+        <location filename="../gui/ttcutpreview.cpp" line="477"/>
         <source>Stop</source>
         <translation>Stop</translation>
     </message>
@@ -2705,157 +2705,157 @@ Ausgabedatei:
         <translation> - Wiedergabe ohne Ton</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="345"/>
+        <location filename="../gui/ttcutpreview.cpp" line="347"/>
         <source>Pre-roll %1 s</source>
         <translation>Vorlauf %1 s</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="349"/>
+        <location filename="../gui/ttcutpreview.cpp" line="351"/>
         <source>Post-roll %1 s</source>
         <translation>Nachlauf %1 s</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="354"/>
+        <location filename="../gui/ttcutpreview.cpp" line="356"/>
         <source>Preview length %1 s (%2 s per side); shorter when the cut is shorter</source>
         <translation>Vorschau-Länge %1 s (%2 s je Seite); kürzer, wenn der Schnitt kürzer ist</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="596"/>
+        <location filename="../gui/ttcutpreview.cpp" line="598"/>
         <source>Move cut-out one frame earlier</source>
         <translation>Cut-Out um einen Frame nach vorn verschieben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="600"/>
+        <location filename="../gui/ttcutpreview.cpp" line="602"/>
         <source>Move cut-in one frame later</source>
         <translation>Cut-In um einen Frame nach hinten verschieben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="603"/>
+        <location filename="../gui/ttcutpreview.cpp" line="605"/>
         <source>1 Frame</source>
         <translation>1 Frame</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="629"/>
+        <location filename="../gui/ttcutpreview.cpp" line="631"/>
         <source>⚠ Audio burst at start of cut 1 (%1 dB)</source>
         <translation>⚠ Audio-Burst am Anfang von Schnitt 1 (%1 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="648"/>
+        <location filename="../gui/ttcutpreview.cpp" line="650"/>
         <source>⚠ Audio burst at end of cut %1 (%2 dB)</source>
         <translation>⚠ Audio-Burst am Ende von Schnitt %1 (%2 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="663"/>
+        <location filename="../gui/ttcutpreview.cpp" line="665"/>
         <source>⚠ Audio burst at start of cut %1 (%2 dB)</source>
         <translation>⚠ Audio-Burst am Anfang von Schnitt %1 (%2 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="704"/>
+        <location filename="../gui/ttcutpreview.cpp" line="706"/>
         <source>⚠ Cut %1 ends in %2 - the cut is %3 up to frame %4 (-%5)</source>
         <translation>⚠ Schnitt %1 endet in %2 – der Schnitt ist bis Frame %4 %3 (-%5)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="709"/>
+        <location filename="../gui/ttcutpreview.cpp" line="711"/>
         <source>Move the cut-out to frame %1</source>
         <translation>Cut-Out auf Frame %1 setzen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="711"/>
+        <location filename="../gui/ttcutpreview.cpp" line="713"/>
         <source>⚠ Cut %1 starts in %2 - the cut is %3 from frame %4 (+%5)</source>
         <translation>⚠ Schnitt %1 beginnt in %2 – der Schnitt ist ab Frame %4 %3 (+%5)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="716"/>
+        <location filename="../gui/ttcutpreview.cpp" line="718"/>
         <source>Move the cut-in to frame %1</source>
         <translation>Cut-In auf Frame %1 setzen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="718"/>
+        <location filename="../gui/ttcutpreview.cpp" line="720"/>
         <source>Frame %1</source>
         <translation>Frame %1</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="888"/>
+        <location filename="../gui/ttcutpreview.cpp" line="890"/>
         <source>The cut is only one frame long - its %1 cannot be shifted.</source>
         <translation>Der Schnitt ist nur einen Frame lang – %1 lässt sich nicht verschieben.</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="889"/>
+        <location filename="../gui/ttcutpreview.cpp" line="891"/>
         <source>cut-out</source>
         <translation>der Cut-Out</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="889"/>
+        <location filename="../gui/ttcutpreview.cpp" line="891"/>
         <source>cut-in</source>
         <translation>der Cut-In</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="899"/>
+        <location filename="../gui/ttcutpreview.cpp" line="901"/>
         <source>CutOut updated</source>
         <translation>CutOut neu</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="899"/>
+        <location filename="../gui/ttcutpreview.cpp" line="901"/>
         <source>CutIn updated</source>
         <translation>CutIn neu</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="900"/>
+        <location filename="../gui/ttcutpreview.cpp" line="902"/>
         <source>✓ %1 (frame %2 → %3)</source>
         <translation>✓ %1 (Frame %2 → %3)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="938"/>
+        <location filename="../gui/ttcutpreview.cpp" line="940"/>
         <source>✓ %1 moved (frame %2 → %3)</source>
         <translation>✓ %1 verschoben (Frame %2 → %3)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="939"/>
+        <location filename="../gui/ttcutpreview.cpp" line="941"/>
         <source>Cut-out</source>
         <translation>Cut-Out</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="939"/>
+        <location filename="../gui/ttcutpreview.cpp" line="941"/>
         <source>Cut-in</source>
         <translation>Cut-In</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="976"/>
+        <location filename="../gui/ttcutpreview.cpp" line="978"/>
         <source>Regenerating preview...</source>
         <translation>Vorschau wird neu generiert...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="1028"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1030"/>
         <source>Preview</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="1029"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1031"/>
         <source>The preview clip could not be rebuilt. The log file has the reason.</source>
         <translation>Der Vorschau-Clip konnte nicht neu erstellt werden. Der Grund steht in der Logdatei.</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="908"/>
+        <location filename="../gui/ttcutpreview.cpp" line="910"/>
         <source>✓ Burst resolved</source>
         <translation>✓ Burst behoben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="1010"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1012"/>
         <source>Cutting MPEG-2 video...</source>
         <translation>MPEG-2 Video schneiden...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="1012"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1014"/>
         <source>Cutting audio...</source>
         <translation>Audio schneiden...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="1013"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1015"/>
         <source>Creating MKV...</source>
         <translation>MKV erstellen...</translation>
     </message>
     <message>
-        <location filename="../gui/ttcutpreview.cpp" line="1011"/>
+        <location filename="../gui/ttcutpreview.cpp" line="1013"/>
         <source>Video Smart Cut...</source>
         <translation>Video Smart Cut...</translation>
     </message>

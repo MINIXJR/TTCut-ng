@@ -1,6 +1,6 @@
 ---
-base_commit: d9ef8ce0841e3bb7de7acfc3dbfd32454db3357f
-last_verified: 2026-11-06
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
+last_verified: 2026-11-29
 sources:
   - extern/ttmkvmergeprovider.h
   - extern/ttmkvmergeprovider.cpp
@@ -120,7 +120,7 @@ flowchart TD
 | option setters → `mux()` | `setVideoOptions()` turns the frame rate into `mTrackOptions[0].defaultDuration` (`"<n>ns"`, only when `frameRate > 0`), `mIsPAFF`/`mH264Log2MaxFrameNum`, `mVideoCodecId`, `mVideoDisplayOrder`, `mAudioSyncOffsetMs`; plus `mAudioLanguages`/`mSubtitleLanguages`, `mAudioTrackProps`/`mSubtitleTrackProps`, `mChapterFile`, `mTotalDurationMs`, `mRequireAllInputs`. |
 | `buildMpeg2DisplayOrder` → `mux()` | Only when no display order was set and the codec is MPEG-2: display rank = GOP base + `temporal_reference`, per-GOP permutation check; empty on any gap → linear PTS. Tested by `tools/diag/test_mpeg2order`. |
 | `mux()` → `.mkv` | Video track 0, then one track per audio file, then one per subtitle file; title from the output file name (`_cut` stripped, VDR `#XX` decoded, `_` → space); chapters from the file. With `mRequireAllInputs` (default) any unusable audio/subtitle file fails the mux before the output file exists. |
-| `mux()` → preview / playback `.mkv` | Preview clips: `TTCutPreviewTask::createPreviewFileName(index, "mkv")` in the temp directory; playback: `TTPlaybackMuxParams::outputFile` (one name per mux, cached by fingerprint — playback.md). Same track layout as the final MKV, but only the first audio track, no languages, no track names or flags, no subtitles, no chapters, and `setRequireAllInputs(false)`: a track the muxer cannot use is skipped and logged. |
+| `mux()` → preview / playback `.mkv` | Preview clips: `TTCutPreviewTask::createPreviewFileName(index, "mkv")` in the temp directory; playback: `TTPlaybackMuxParams::outputFile` (one name per mux, cached by fingerprint — playback.md). Same track layout as the final MKV, but no languages, no track names or flags, no subtitles, no chapters, and `setRequireAllInputs(false)`: a track the muxer cannot use is skipped and logged. A preview clip carries every audio track that could be cut (`ttFinishPreviewClip`; `ttReconcilePreviewTracks` takes the muxer's `droppedInputs()` out of the clip's track list), the playback MKV only the first one. |
 | `TTAudioOnlyCutTask` → `muxAudioOnly` | `<cutDirPath>/<target base>.mka`, removed first if it exists; sync offset fixed at 0 (no video to be in sync with); all inputs required. Progress is forwarded (`forwardProgressOf`). |
 | `muxAudioOnly` → `.mka` | Tracks interleaved by PTS (`writeInterleaved`), languages and track props per track (`audioProps` argument). Afterwards the task removes the track files only when `TTAudioOnlyCutParams::deleteTrackFiles` (= `workingMuxDeleteES` at dispatch) is set. |
 | `TTMplexProvider` → `.mpg` | `<muxOutputPath or video dir>/<video ES base>.mpg`. The MKV and MKA outputs ignore `muxOutputPath` and always go to `cutDirPath`. |
@@ -135,7 +135,7 @@ What each caller sets before `mux()` (`–` = not called). "Options" is `TTMkvVi
 | `TTMuxTask` (MPEG-2) | `TTMuxTaskParams::video` (built in `onCutFinished`) | – (derived in `mux()`) | mux item | cut `.srt` + langs | if enabled | fails | yes | fails the cut |
 | `TTCutPreviewTask`, MPEG-2 clip | `ttConfigurePreviewMux` | – (derived) | – (the `preview_NNN` file name never matches the fallback) | – (SRT goes to mpv) | – | skipped + logged | no | throws into the clip's failure path |
 | `TTCutPreviewTask`, H.26x clip | `ttConfigurePreviewMux` | Smart Cut | – | – | – | skipped + logged | no (deliberate, see comment above the mux) | throws, `mErrorMessage` set |
-| `ttRebuildMpeg2PreviewClip` / `ttRebuildSmartCutPreviewClip` | `ttConfigurePreviewMux` | – / Smart Cut | – | – | – | skipped + logged | no | returns false; `TTCutPreview` warns and keeps the old clip |
+| `ttRebuildMpeg2PreviewClip` / `ttRebuildSmartCutPreviewClip` | `ttConfigurePreviewMux` | – / Smart Cut | – | – | – | skipped + logged | no | returns a result that is not `ok`, the output file is removed; `TTCutPreview` warns, the old clip is gone |
 | `TTPlaybackMuxTask` | `TTPlaybackMuxParams::video` (built in `buildPlaybackMuxParams`) | source map, dropped (RASL) slots parked behind the last real one | – | – | – | skipped + logged | yes | playback unavailable |
 | `TTAudioOnlyCutTask` (`muxAudioOnly`) | n/a | n/a | cut callback | n/a | – | fails | yes | fails the cut |
 
@@ -239,7 +239,7 @@ What each caller sets before `mux()` (`–` = not called). "Options" is `TTMkvVi
   - sites: `extern/ttmkvmergeprovider.cpp:TTMkvMergeProvider::mux`, `extern/ttmkvmergeprovider.cpp:TTMkvMergeProvider::muxAudioOnly`
   - shared purpose: `avio_open` of the output, freeing the inputs, `av_write_trailer` and the finish log
   - status: opening and input cleanup are shared (`openMatroskaOutputFile`, `TTMkvMergeProvider::freeMuxInputs`, next to `allocMatroskaOutput`/`freeMatroskaOutput`); the trailer + finish log stay per function → each closes over its own local cleanup lambda and logs its own text
-- **Preview audio-cut and Smart Cut failure skeleton**
-  - sites: `data/ttcutpreviewtask.cpp:TTCutPreviewTask::createH264PreviewClip`, `data/ttpreviewclip.cpp:ttRebuildSmartCutPreviewClip`, `data/ttpreviewclip.cpp:ttRebuildMpeg2PreviewClip`
-  - shared purpose: cut the first audio track into the temp directory (all three), log a failed Smart Cut (the two Smart Cut sites; the MPEG-2 rebuild has none)
+- **Preview Smart Cut failure skeleton**
+  - sites: `data/ttcutpreviewtask.cpp:TTCutPreviewTask::createH264PreviewClip`, `data/ttpreviewclip.cpp:ttRebuildSmartCutPreviewClip`
+  - shared purpose: log a failed Smart Cut (the audio cut is shared, `ttFinishPreviewClip`)
   - status: consolidate → a helper in `data/ttpreviewclip.cpp`; open since audit run 7 (preview pipeline, outside run 7's batches)

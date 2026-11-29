@@ -1,6 +1,6 @@
 ---
-base_commit: 16637ceb09067df1b2884e6f71a8174ec3d3dfed
-last_verified: 2026-11-07
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
+last_verified: 2026-11-29
 sources:
   - data/ttaudioanomalyscantask.h
   - data/ttaudioanomalyscantask.cpp
@@ -233,8 +233,8 @@ flowchart TD
   there is shorter than the one made.
 - **Audition ≠ main-window playback.** Main-window playback plays the
   original by design (spec Komponente 4); the audition is a separate file.
-- **Preview clips apply repairs** of audio track 0 (`cutAudioTracks(…, {0}, …)`
-  in `TTCutPreviewTask` and `ttRebuild*PreviewClip`), under the same rule as
+- **Preview clips apply repairs** of every audio track (`cutAudioTracks`
+  in `ttFinishPreviewClip`, all tracks), under the same rule as
   the final cut; a preview window cutting through a repair keeps its audio.
 - **Audition and cut differ only in the target layout.** Both build with the
   same table code; the audition (and the accept probe) with `targetAcmod = -1`,

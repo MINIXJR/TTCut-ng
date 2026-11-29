@@ -2,7 +2,9 @@
 
 All notable changes to TTCut-ng are documented in this file.
 
-## Unreleased
+## v0.88.0 (2026-11-29)
+
+**Cut preview with every audio track**
 
 ### Added
 - **Cut preview with every audio track.** Each preview clip now carries all
@@ -10,6 +12,8 @@ All notable changes to TTCut-ng are documented in this file.
   selection (shown when the project has more than one track). The choice stays
   while you step through the clips and after moving a cut edge; the burst
   warning checks the selected track.
+- **Security policy.** `SECURITY.md` says which versions get security fixes
+  and how to report a vulnerability privately through GitHub.
 
 ### Fixed
 - **Preview: a track that cannot be cut is no longer hidden.** Before, the

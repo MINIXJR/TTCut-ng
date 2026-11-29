@@ -1,5 +1,5 @@
 ---
-base_commit: 16637ceb09067df1b2884e6f71a8174ec3d3dfed
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
 last_verified: 2026-11-07
 sources:
   - gui/ttstreamnavigator.h

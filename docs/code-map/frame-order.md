@@ -1,6 +1,6 @@
 ---
-base_commit: a90a675dae2f025c3da9ac3d57579303b6552d9f
-last_verified: 2026-11-07
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
+last_verified: 2026-11-29
 sources:
   - gui/ttcurrentframe.cpp
   - gui/ttframepositiontext.h
@@ -82,7 +82,7 @@ flowchart TD
     N["TTESSmartCut::smartCutFrames<br/>(extern/ttessmartcut.cpp)<br/>analyzeCutPoints(cutFrames)"]
     O["TTNaluParser<br/>(avstream/ttnaluparser.cpp)<br/>mAccessUnits — DECODE order list<br/>accessUnitAt(index), findKeyframeBefore(index)"]
     P["Smart Cut output ES<br/>stream-copy or re-encode<br/>by NAL byte offset<br/>+ TTESSmartCut::mOutputDisplayOrder<br/>(one entry per written frame,<br/>source display index)"]
-    Q["Cut/preview caller<br/>(data/tth26xcuttask.cpp TTH26xCutTask::runCut,<br/>data/ttpreviewclip.cpp ttConfigurePreviewMux ← createH264PreviewClip /<br/>ttRebuildSmartCutPreviewClip)<br/>smartCut.outputDisplayOrder() → TTMkvVideoOptions::displayOrder<br/>→ setVideoOptions() → setVideoDisplayOrder()"]
+    Q["Cut/preview caller<br/>(data/tth26xcuttask.cpp TTH26xCutTask::runCut,<br/>data/ttpreviewclip.cpp ttConfigurePreviewMux ← ttFinishPreviewClip ←<br/>createH264PreviewClip / ttRebuildSmartCutPreviewClip)<br/>smartCut.outputDisplayOrder() → TTMkvVideoOptions::displayOrder<br/>→ setVideoOptions() → setVideoDisplayOrder()"]
     R["TTMkvMergeProvider::mux() → assignEsTimestamps()<br/>(extern/ttmkvmergeprovider.cpp)<br/>pts = displayOrder[i] × duration (DISPLAY time)<br/>dts = (i − reorderOffset) × duration"]
 
     MRG["TTFrameIndexer::mergePAFFFieldsInIndex<br/>collapses PAFF field pairs<br/>records TTFrameIndexBundle::rawToMerged (raw AU → merged idx)"]

@@ -1,5 +1,5 @@
 ---
-base_commit: a90a675dae2f025c3da9ac3d57579303b6552d9f
+base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
 last_verified: 2026-11-07
 sources:
   - gui/ttcutmainwindow.cpp
