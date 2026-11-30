@@ -7,7 +7,7 @@
 /* HEVC seam machinery for the smart-cut RASL-preserving seam (Defekt A /     */
 /* H.265): SPS/PPS field parsers, pps_id patcher, encoder slice rewriter.     */
 /* Bitstream-level only — no libav dependency. Reference implementation and   */
-/* measured ground truth: CLAUDE_TMP/TTCut-ng/hevc_rasl/poc/ (PoC 2026-07-21).*/
+/* measured ground truth: PoC of 2026-07-21 (files lost since 2026-08-16).    */
 /*----------------------------------------------------------------------------*/
 
 #ifndef TTHEVCSEAM_H

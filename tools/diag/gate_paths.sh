@@ -72,6 +72,23 @@ l=$(sed -n '/^  env -u LANGUAGE W=/p' "$ROOT/tools/diag/run-gates.sh")
 # shellcheck disable=SC2016   # for the inner bash
 o=$(W="$T" TTCUT_FIXTURES_NAS=/n/fix bash -c "${l%\\} bash -c 'echo \"[\${TTCUT_FIXTURES_NAS-unset}]\"'" 2>&1)
 [ "$o" = "[]" ] && ok "a gate sees an empty TTCUT_FIXTURES_NAS" || bad "gate environment: $o"
+# Evidence waiting to be copied is named at the end of a gate run. What runs
+# here is the function and the closing part of run-gates.sh, with stand-ins.
+fn=$(sed -n '/^evidence_note() {/,/^}/p' "$ROOT/tools/diag/run-gates.sh")
+ending=$(sed -n '/^echo "---- /,$p' "$ROOT/tools/diag/run-gates.sh")
+# closing <fail> <skip> - what a run with these counts prints at its end
+closing() { bash -c "set -u; pass=0; fail=$1; skip=$2; RUN=x; build_note=b; load_start=l; load_note() { echo load; }; $fn"$'\n'"$ending" 2>&1; }
+mkdir -p "$T/ew/evidence-pending/a b" "$T/ew2/evidence-pending" "$T/ew4" "$T/ew5/evidence-pending/x"
+echo x > "$T/ew/evidence-pending/c"; echo y > "$T/ew/evidence-pending/a b/d"; ln -s "$T/ew/evidence-pending" "$T/ew4/evidence-pending"
+w='' ; for c in "0 0 0" "1 0 1" "0 1 2"; do
+  read -r f s want <<< "$c"; o=$(TTCUT_WORK="$T/ew" closing "$f" "$s"); rc=$?
+  { [ $rc = "$want" ] && [ "$(grep -c '^evidence:' <<< "$o")" = 1 ] && [[ "$o" == *"evidence: 2 in $T/ew/evidence-pending "* ]]; } || w="$w [$c: rc $rc, $o]"
+done
+for d in ew2 ew3; do o=$(TTCUT_WORK="$T/$d" closing 0 0); rc=$?; { [ $rc = 0 ] && [[ "$o" != *evidence* ]]; } || w="$w [$d: rc $rc, $o]"; done
+[ -z "$w" ] && ok "pending evidence is reported, empty folder is silent" || bad "pending evidence:$w"
+o=$(TTCUT_WORK="$T/ew4" closing 0 0); [[ "$o" == *"evidence: 2 in"* ]] && ok "pending evidence behind a link" || bad "pending evidence behind a link: $o"
+chmod a-r "$T/ew5/evidence-pending"; o=$(TTCUT_WORK="$T/ew5" closing 0 0); chmod u+r "$T/ew5/evidence-pending"
+[[ "$o" == *"evidence: cannot read"* ]] && ok "an unreadable evidence folder is reported" || bad "unreadable evidence folder: $o"
 # make_test_video.sh and ttcut-screenshots.sh run under set -e
 o=$(env -i PATH="$PATH" HOME="$T/home" TTCUT_FIXTURES="$T/fx" TTCUT_FIXTURES_NAS=/proc/nonexistent bash -c 'set -euo pipefail; . "$1"; mkdir -p "$TTCUT_FIXTURES"; echo a > "$TTCUT_FIXTURES/a"; fixtures_sync; fixtures_pending; fixtures_publish; echo end; TTCUT_FIXTURES=/proc/no/f; fixtures_sync; fixtures_publish; echo end2' _ "$ROOT/tools/diag/fixtures.sh" 2>&1); rc=$?
 [ $rc = 0 ] && [[ "$o" == *end*end2* ]] && ok "the fixture functions survive set -e" || bad "fixtures under set -e (rc $rc): $o"

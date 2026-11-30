@@ -1265,6 +1265,16 @@ load_note() {                           # label -> one line
   echo
 }
 
+# Proof made while the NAS was off waits in $TTCUT_WORK/evidence-pending, and
+# TTCUT_WORK may be deleted at any time. One line, no verdict.
+evidence_note() {
+  local n d="$TTCUT_WORK/evidence-pending"
+  { [ -n "$TTCUT_WORK" ] && [ -e "$d" ]; } || return 0
+  # the slash: without it find does not enter a link
+  n=$(find "$d/" -mindepth 1 -maxdepth 1 -printf x 2>/dev/null) || { echo "evidence: cannot read $d"; return 0; }
+  [ -z "$n" ] || echo "evidence: ${#n} in $d still to be copied to TTCUT_EVIDENCE"
+}
+
 RUN="$GATES_ROOT/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$RUN"
 echo "run directory: $RUN"
 load_start=$(load_note "at the start, before the build")
@@ -1330,6 +1340,7 @@ echo "---- $pass PASS, $fail FAIL, $skip SKIP  (logs: $RUN)"
 echo "$build_note"
 echo "$load_start"
 load_note "at the end"
+evidence_note
 [ $fail -gt 0 ] && exit 1
 [ $skip -gt 0 ] && exit 2
 exit 0

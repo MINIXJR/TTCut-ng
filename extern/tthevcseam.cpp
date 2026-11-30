@@ -1,6 +1,6 @@
 /*----------------------------------------------------------------------------*/
 /* HEVC seam machinery — see tthevcseam.h. Port of the validated PoC          */
-/* (CLAUDE_TMP/TTCut-ng/hevc_rasl/poc/hevc_seam_poc.py, 2026-07-21).          */
+/* hevc_seam_poc.py of 2026-07-21 (the script is lost since 2026-08-16).      */
 /*----------------------------------------------------------------------------*/
 
 #include "tthevcseam.h"
