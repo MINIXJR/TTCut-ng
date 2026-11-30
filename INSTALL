@@ -67,6 +67,12 @@ Oder das Debian-Paket installieren:
 
   sudo dpkg -i ../ttcut-ng_*.deb
 
+Sind die Debug-Symbole (ttcut-ng-dbgsym) installiert, muessen beide Pakete
+in einem Aufruf aktualisiert werden. Sie verlangen genau dieselbe Version,
+sonst meldet apt danach unerfuellte Abhaengigkeiten:
+
+  sudo dpkg -i ../ttcut-ng_*.deb ../ttcut-ng-dbgsym_*.deb
+
 
 6. Wayland
 ----------
