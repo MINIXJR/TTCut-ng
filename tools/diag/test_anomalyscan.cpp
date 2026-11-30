@@ -410,7 +410,7 @@ static const QString kSampleFile =
 static const QString kShortFile =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/anomaly_short.ac3");
 static const QString kMakeScript =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_anomaly_sample.sh");
+    QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_anomaly_sample.sh");
 
 static bool ensureFixture(const QString& file, const QStringList& extraArgs)
 {
@@ -517,7 +517,7 @@ static void testSyntheticIntegration()
 // ---------------------------------------------------------------------------
 static void testStopIntegration()
 {
-    const QString script = QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_stop_sample.sh");
+    const QString script = QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_stop_sample.sh");
     for (const QString& mode : {QStringLiteral("5.1"), QStringLiteral("stereo")}) {
         const QString file = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/stop_sample_%1.ac3").arg(mode);
         if (!QFileInfo::exists(file)) {

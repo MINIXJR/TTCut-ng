@@ -194,7 +194,7 @@ static void testWeightAndApply()
 
 // ---- files made by make_donorfill_sample.sh --------------------------------
 static const QString kDir = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/donorfill_sample");
-static const QString kMakeScript = QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_donorfill_sample.sh");
+static const QString kMakeScript = QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_donorfill_sample.sh");
 static QString fx(const char* name) { return kDir + QLatin1Char('/') + QLatin1String(name); }
 
 static bool ensureFixture()
@@ -450,7 +450,7 @@ static void testBuild()
 }
 
 static const QString kAcmodSampleFile = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/acmod_change_sample.ac3");
-static const QString kAcmodMakeScript = QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_acmod_change_sample.sh");
+static const QString kAcmodMakeScript = QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_acmod_change_sample.sh");
 
 static const char* statusName(TTAudioRepair::DonorFillStatus s)
 {

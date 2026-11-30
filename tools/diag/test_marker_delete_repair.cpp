@@ -284,7 +284,7 @@ int main(int argc, char** argv)
     // donor left - not edited.
     const QString donor = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/donorfill_sample/donor51_300.mp2");
     if (!QFileInfo::exists(donor))
-      QProcess::execute(QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_donorfill_sample.sh"),
+      QProcess::execute(QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_donorfill_sample.sh"),
                         {QFileInfo(donor).absolutePath()});
     const QString project8 = dir.absoluteFilePath("fill.ttcut");
     {

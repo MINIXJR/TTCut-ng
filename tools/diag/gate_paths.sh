@@ -66,6 +66,12 @@ o=$(cd "$ROOT" && git grep -nE 'tools/(testdata|test-videos/cache)|SCRIPT_?DIR/(
       ':!tools/paths.sh' ':!tools/diag/gate_paths.sh' ':!*.md')
 [ -z "$o" ] && ok "no hard-coded place of test videos or samples" \
   || bad "hard-coded fixture place: $(printf '%s\n' "$o" | wc -l) times, first: $(printf '%s\n' "$o" | head -1)"
+
+# A program that names the main tree runs that tree's scripts from a worktree.
+# TTCUT_SOURCE_DIR (tools/diag/CMakeLists.txt) is the tree it was built from.
+o=$(cd "$ROOT" && git grep -nF '/usr/local/src/TTCut-ng/' -- 'tools/diag/*.cpp' 'tools/diag/*.h')
+[ -z "$o" ] && ok "no diagnostic program names one fixed source tree" \
+  || bad "fixed source tree: $(printf '%s\n' "$o" | wc -l) times, first: $(printf '%s\n' "$o" | head -1)"
 # A gate runs ttcut-screenshots.sh, which publishes to the NAS: not from a gate.
 # The line that starts the gates is run here with a printing stand-in.
 l=$(sed -n '/^  env -u LANGUAGE W=/p' "$ROOT/tools/diag/run-gates.sh")

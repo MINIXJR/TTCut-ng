@@ -48,7 +48,7 @@ static void check(bool ok, const QString& what)
 }
 
 static const QString kDir = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/donorfill_sample");
-static const QString kMakeScript = QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_donorfill_sample.sh");
+static const QString kMakeScript = QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_donorfill_sample.sh");
 static QString fx(const char* name) { return kDir + QLatin1Char('/') + QLatin1String(name); }
 
 static bool ensureFixture()
@@ -601,7 +601,7 @@ static void testDialog()
     {
         const QString acmodFile = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/acmod_change_sample.ac3");
         if (!QFileInfo::exists(acmodFile))
-            QProcess::execute(QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_acmod_change_sample.sh"), {acmodFile});
+            QProcess::execute(QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_acmod_change_sample.sh"), {acmodFile});
         // The fixture changes from 5.1 to stereo at frame 63 (2 s).
         message("a channel-layout change", itemOf({acmodFile, fx("donor51_300.mp2")}), holeMarker(62), "The audio format changes next to the hole.");
     }

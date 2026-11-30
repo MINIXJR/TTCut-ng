@@ -186,14 +186,14 @@ static bool readAllFrames(const QString& path, QVector<QByteArray>& frames, QStr
 static const QString kSampleFile =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/anomaly_sample.ac3");
 static const QString kMakeScript =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_anomaly_sample.sh");
+    QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_anomaly_sample.sh");
 
 // Synthetic acmod-change fixture (final review I1), built on demand like
 // kSampleFile above.
 static const QString kAcmodSampleFile =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/acmod_change_sample.ac3");
 static const QString kAcmodMakeScript =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_acmod_change_sample.sh");
+    QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_acmod_change_sample.sh");
 
 static bool buildFixture(const QString& script, const QString& outFile)
 {
@@ -534,7 +534,7 @@ static const QString kStopSampleFile =
 static const QString kStopStereoFile =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/stop_sample_stereo.ac3");
 static const QString kStopMakeScript =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_stop_sample.sh");
+    QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_stop_sample.sh");
 
 static bool ensureStopSample(const QString& file, const QString& mode)
 {

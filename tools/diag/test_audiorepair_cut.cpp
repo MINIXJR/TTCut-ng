@@ -161,7 +161,7 @@ static bool decodeLfe(const QVector<QByteArray>& frames, QVector<float>& lfeOut,
 static const QString kSampleFile =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/anomaly_sample.ac3");
 static const QString kMakeScript =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_anomaly_sample.sh");
+    QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_anomaly_sample.sh");
 static const QString kOutA =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/test_audiorepair_cut_A.ac3");
 static const QString kOutB =
@@ -364,7 +364,7 @@ static void testFadeOutCut()
 {
     const QString stopFile = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/stop_sample_5.1.ac3");
     if (!QFileInfo::exists(stopFile))
-        QProcess::execute(QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_stop_sample.sh"),
+        QProcess::execute(QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_stop_sample.sh"),
                           {stopFile, QStringLiteral("5.1")});
     QString err;
     const TTAudioRepair::StopPlacement sp = TTAudioRepair::findStop(stopFile, 312, 314, &err);

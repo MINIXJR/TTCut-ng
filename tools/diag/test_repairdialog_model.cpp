@@ -65,7 +65,7 @@ static const QString kAudioFile =
 static const QString kAnomalyShort =
     QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/anomaly_short.ac3");
 static const QString kMakeScript =
-    QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_anomaly_sample.sh");
+    QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_anomaly_sample.sh");
 
 static bool ensureAnomalySample()
 {
@@ -446,7 +446,7 @@ int main(int argc, char** argv)
         // Review focus 5: a stop on a stereo stretch - two channels, and OK accepts it.
         const QString stereoFile = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/stop_sample_stereo.ac3");
         if (!QFileInfo::exists(stereoFile))
-            QProcess::execute(QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_stop_sample.sh"),
+            QProcess::execute(QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_stop_sample.sh"),
                               {stereoFile, QStringLiteral("stereo")});
         TTAudioType    stereoType(stereoFile);
         TTAudioStream* stereoStream = stereoType.createAudioStream();
@@ -477,7 +477,7 @@ int main(int argc, char** argv)
     {
         const QString stopFile = QStringLiteral("/usr/local/src/CLAUDE_TMP/TTCut-ng/stop_sample_5.1.ac3");
         if (!QFileInfo::exists(stopFile))
-            QProcess::execute(QStringLiteral("/usr/local/src/TTCut-ng/tools/diag/make_stop_sample.sh"),
+            QProcess::execute(QStringLiteral(TTCUT_SOURCE_DIR "/tools/diag/make_stop_sample.sh"),
                               {stopFile, QStringLiteral("5.1")});
         TTAudioType    stopType(stopFile);
         TTAudioStream* stopStream = stopType.createAudioStream();
