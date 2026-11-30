@@ -1,5 +1,5 @@
 ---
-base_commit: bd58b3aaba8681297b35400b2b2a912bd194622e
+base_commit: a4e66c7b31a560a20ba54691200dc530dd87a45f
 last_verified: 2026-11-30
 sources:
   - build-package.sh
@@ -176,6 +176,12 @@ flowchart TD
 - **`CMAKE_AUTOMOC_PATH_PREFIX` is needed for the link** — moc's default
   relative includes resolve from the real place of the build directory, where
   the sources are not; the tree does not compile without it.
+- **A harness knows its tree** — `diag_tool()` hands every program
+  `TTCUT_SAMPLES_DIR` and `TTCUT_SOURCE_DIR`; the seven harnesses that build a
+  sample with `make_*_sample.sh` start the script of the tree they were built
+  from (gate `paths` refuses a fixed tree in their sources). The sample files
+  themselves have fixed paths in `CLAUDE_TMP` and are shared by all trees: a
+  changed recipe does not show while the old file is there.
 - **Two fixture directories, two makers** — `$TTCUT_SAMPLES` comes from the
   screenshot script, `$TTCUT_VIDEOS` from `make_test_video.sh`; both feed
   gates, and both are shared by all worktrees when `TTCUT_FIXTURES` is set.

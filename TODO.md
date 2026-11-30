@@ -982,13 +982,17 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
 
 ## Entwicklungs-Workflow
 
-- **`gate_audiofix.sh` Check 18 („demux integration“) ohne Testdatei**
-  (gefunden 2026-11-21, auch auf master). Der Check demuxt
-  `/usr/local/src/CLAUDE_TMP/TTCut-ng/audiobug/defect_slice.ts`; die Datei
-  fehlt, der Check meldet FAIL („ranges='' es_rc=2“). Woraus der Ausschnitt
-  geschnitten war, ist nicht geprüft. CLAUDE_TMP wird nicht gesichert: die
-  Testdatei entweder neu erzeugen und an einen gesicherten Ort legen
-  (Korpus auf der NAS) oder durch eine erzeugte ersetzen.
+- **`gate_audiofix.sh` Check 18 („demux integration“): Testdatei fehlt, und
+  dahinter ein Fehler in `ttcut-demux`** (gefunden 2026-11-21, untersucht
+  2026-11-30). Die Testdatei war ein Ausschnitt der RTLZWEI-Aufnahme im
+  Korpus; 12 MB um die Störstelle (ab Byte 118796260, 11999852 Byte) enthalten
+  dieselben 468 Müll-Bytes. Auch damit meldet der Check FAIL: seit der
+  Slot-Regel (`9b32909d`) wird ein Tonpaket, das kein ganzer Frame ist, schon
+  beim Platzieren zu Stille, `ttcut-audiofix -a` findet danach nichts mehr,
+  `audio_N_corrupt_ranges` und damit der Marker „Ton-Datenfehler“ fehlen.
+  Gemessen am selben Ausschnitt: vor der Slot-Regel
+  `audio_0_corrupt_ranges=236-236`, seitdem kein Feld. CRC-Fehler sind davon
+  nach dem Code nicht betroffen (nicht gemessen).
 
 - **Qualitäts-Fahrplan**: Reihenfolge der Qualitätsarbeit (Gate-Läufer →
   Karten der unkartierten Hauptfunktionen → Audit nach Karte) mit Stand und

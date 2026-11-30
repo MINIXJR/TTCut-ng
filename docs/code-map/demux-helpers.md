@@ -1,6 +1,6 @@
 ---
-base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
-last_verified: 2026-11-07
+base_commit: a4e66c7b31a560a20ba54691200dc530dd87a45f
+last_verified: 2026-11-30
 sources:
   - tools/ttcut-demux/ttcut-ocr-glyphs
   - tools/ttcut-demux/ocr-glyphs/note_thin__♪.txt
