@@ -244,9 +244,8 @@ bool smartCutElementaryStreamV2(const QString& inputFile,
 
 ## Ressourcen
 
-- **h264bitstream:** https://github.com/MINIXJR/h264bitstream
-  - h264_dpb_analyze: MMCO/RPLR Analyse
-  - h265_analyze: HEVC Struktur-Analyse
+- **h264bitstream:** https://github.com/aizvorski/h264bitstream
+  - h264_analyze: Syntax-Elemente eines H.264-ES ausgeben
 
 - **ITU-T H.264:** NAL Unit Spezifikation
 - **ITU-T H.265:** HEVC Spezifikation
