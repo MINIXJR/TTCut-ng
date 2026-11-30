@@ -93,7 +93,7 @@ int main(int argc, char** argv)
   // only a later Start actually shows the dialog.
   auto* dlg = new QDialog(parent);          // same construction as TTProgressBar
   dlg->setWindowTitle("3: dialog, parent disabled");
-  QProgressBar* bar3 = pulseBar(dlg, "parent disabled - TTCut's shape");
+  pulseBar(dlg, "parent disabled - TTCut's shape");
   auto* btn = new QPushButton("Cancel (clickable?)", dlg);
   dlg->layout()->addWidget(btn);
   QObject::connect(btn, &QPushButton::clicked,
@@ -114,7 +114,7 @@ int main(int argc, char** argv)
   parent2->show();
   auto* dlg2 = new QDialog(parent2);
   dlg2->setWindowTitle("4: dialog re-enabled, parent disabled");
-  QProgressBar* bar4 = pulseBar(dlg2, "re-enabled - does it animate?");
+  pulseBar(dlg2, "re-enabled - does it animate?");
   dlg2->resize(420, 90);
   dlg2->move(560, 500);
   parent2->setEnabled(false);

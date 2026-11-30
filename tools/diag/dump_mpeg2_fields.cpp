@@ -29,9 +29,9 @@ int main(int argc, char** argv)
 
     TTVideoIndexList* il = vs.indexList();
     const QList<int>& extras = vs.extraIndices();
-    printf("== raw index entries (pictures) : %d\n", il->count());
-    printf("== extra (2nd-field) indices    : %d\n", extras.size());
-    printf("== implied real frames          : %d\n", il->count() - extras.size());
+    printf("== raw index entries (pictures) : %lld\n", (long long)il->count());
+    printf("== extra (2nd-field) indices    : %lld\n", (long long)extras.size());
+    printf("== implied real frames          : %lld\n", (long long)(il->count() - extras.size()));
 
     if (!extras.isEmpty()) {
         printf("== first extra pic_num=%d  last extra pic_num=%d\n",

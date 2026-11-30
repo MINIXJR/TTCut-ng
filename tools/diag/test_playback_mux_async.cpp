@@ -22,8 +22,9 @@
 // in ~900 ms, 3.1 GB in ~2.3 s, which is the first size that works).
 // Without broadcast material, concatenating a tux fixture is enough - an
 // elementary stream stays valid when appended to itself:
-//   for i in $(seq 1 100); do cat $TTCUT_VIDEOS/\
-//       tux_h264_1080p_progressive_test.264; done > /tmp-of-project/big.264
+//   for i in $(seq 1 100); do
+//     cat "$TTCUT_VIDEOS/tux_h264_1080p_progressive_test.264"
+//   done > /tmp-of-project/big.264
 //   (same for the .ac3, then a .ttcut naming both)
 // Runs offscreen: mpv gets no GL context there, so playback itself is not
 // asserted - only the mux, the dialog, the responsiveness and the files.

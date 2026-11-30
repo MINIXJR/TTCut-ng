@@ -59,7 +59,7 @@ int main(int argc, char** argv)
         return 1;
     }
     vs.indexList()->sortDisplayOrder();
-    printf("frames=%d\n\n", vs.indexList()->count());
+    printf("frames=%lld\n\n", (long long)vs.indexList()->count());
 
     // The application creates TWO of these on the same stream - one for
     // "current frame", one for "cut out" - and the log shows both running
