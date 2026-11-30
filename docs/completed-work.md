@@ -4524,9 +4524,11 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
   1044 und 23 Dateien (501,9 + 56,2 + 6,7 MB), je per `cmp` und
   am Seitencache vorbei gegen eine SHA-256-Liste gelesen, 0 Abweichungen; die
   Listen liegen als `SHA256-claude-tmp-block{1,2,3}` daneben. Gelöscht wurde
-  nur namentlich nach Freigabe. Geblieben sind die Originale der Blöcke 1
-  und 2 und die Arbeitsdateien der Gates an ihren festen Pfaden; die
-  Originale von Block 3 sind gelöscht, dort ist die NAS die einzige Kopie.
+  nur namentlich nach Freigabe, zuletzt auch die Originale der Belege (die
+  der Blöcke 1 und 2 nach erneutem Lesen aller 1373 Kopien am Seitencache
+  vorbei, 0 Abweichungen): die NAS ist die einzige Kopie. Geblieben sind
+  `anomaly-real`, `av-sync-real` und `demux-shift`, mit deren Pfaden Gates
+  und Skripte arbeiten, und die Arbeitsdateien der Gates.
   `noinfo-test/{A,B}/tux.264` sind Links auf den alten Ort des Testvideos und
   gehen ins Leere; das Video liegt in `$TTCUT_VIDEOS`. Verweise auf früher
   Verlorenes sind gekennzeichnet; die Standardpfade in
