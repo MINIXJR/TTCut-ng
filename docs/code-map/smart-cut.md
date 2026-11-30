@@ -1,5 +1,5 @@
 ---
-base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
+base_commit: bd58b3aaba8681297b35400b2b2a912bd194622e
 last_verified: 2026-11-07
 sources:
   - common/ttexception.cpp
@@ -360,7 +360,7 @@ picks a segment shape by keyframe/IDR status at the cut-in.
   `tools/diag/gate_h264_seam.sh` (COUNT/DECERR/ORDER/COPY verdicts).
   Repro harnesses:
   `tools/diag/test_smartcut_seam.cpp`, `tools/diag/test_mkvmux.cpp`;
-  artifacts `/usr/local/src/CLAUDE_TMP/TTCut-ng/eos_nonidr/`.
+  the artifacts of that time are lost (2026-08-16).
 
 - **SPS-Unification × poc_type-2 encoder (defect B — FIXED 2026-07-16)** —
   `ttRewriteEncoderSliceForSourceSps` step 8 was gated on
@@ -407,8 +407,7 @@ picks a segment shape by keyframe/IDR status at the cut-in.
   H.264-gated). Gates: gray seam heals (0 concealment, luma matches
   source); progressive/MBAFF/PAFF unification outputs and the standard
   branch stay **byte-identical**. Diag: `tools/diag/test_feed_decode.cpp`
-  (decoder-feed isolation), minimal repro streams in
-  `/usr/local/src/CLAUDE_TMP/TTCut-ng/befund_e/`.
+  (decoder-feed isolation); the minimal repro streams are lost (2026-08-16).
 
 ## Redundancy / consolidation candidates
 

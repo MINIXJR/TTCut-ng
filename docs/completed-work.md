@@ -88,7 +88,7 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
   auf `make_aspect_m2v` (drei Schnitte, nur der mittlere beginnt 40 Bilder in
   4:3; Vorschau „mittlerer Schnitt mit Nachbarn“, `skipFirst`/`skipLast`) und
   im echten Hauptfenster (Tux, fünf Schnitte). Protokoll
-  `CLAUDE_TMP/TTCut-ng/code-audit-run9/messungen.md`.
+  `CLAUDE_TMP/TTCut-ng/code-audit-run9/messungen.md` [gelöscht 2026-10-11].
   - **H1** Combo-Index als Clip-Index: Hinweis „Cut 2 starts in 4:3“ erschien
     bei „Cut 2-3“ statt „Cut 1-2“; der Neubau schrieb Clip 0 in Datei 002.
     Jetzt `TTCutPreview::clipIndexOf`, `ttPreviewClipCount`,
@@ -157,7 +157,7 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 - **Audit-Lauf 8: Lese-Hypothesen H1–H7 der Karte `track-management.md`**
   → **DONE (2026-09-25, Zweig `cleanup/code-audit-run8`)**. Alle zur Laufzeit
-  gemessen, bevor gebaut wurde (Protokoll `CLAUDE_TMP/TTCut-ng/code-audit-run8/messungen.md`).
+  gemessen, bevor gebaut wurde (Protokoll `CLAUDE_TMP/TTCut-ng/code-audit-run8/messungen.md` [gelöscht 2026-10-11]).
   - **H1** `.info`-Sprachen beim normalen Öffnen nie angewandt: geparkt unter
     `(Item, Fund-Index)`, die Spuren kamen mit `order −1`. Gemessen: `.info`
     sagt `ita`, Spur hatte `und`. Jetzt nach Dateipfad geparkt, vor der
@@ -3089,7 +3089,7 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
     werden nicht aufgefrischt; Alt-Tab-Vorschau zeigt den korrekten Puffer.
     Schwellen-Matrix, Wayland-Protokollbeweis, Messfallen: Memory
     `kwin-fractional-scale-bug` + `/usr/local/src/CLAUDE_TMP/TTCut-ng/`
-    (`kwin-*`, `wayland-diff/`, `kwin-bugreport/`).
+    (`kwin-*`, `wayland-diff/`, `kwin-bugreport/`) [Material verloren 2026-08-16].
   - Neuer Einstieg war die User-Beobachtung „Fehler ist weg, sobald einmal
     Play gedrückt wurde" + die Frage „warum besteht das Problem bei CutOut
     nicht?". Experiment-Matrix 2026-08-06 (alle User-verifiziert, Qt6):
@@ -4376,7 +4376,7 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
     `workingMuxDeleteES`). H8 — bestätigt: zwei 60-s-Spuren als Blöcke 0–50 s,
     nur die letzten 10 s verschränkt (`max_interleave_delta`), Inhalt
     bitgleich. H9 per grep. Messprotokoll lag in
-    `CLAUDE_TMP/TTCut-ng/code-audit-run7/messungen.md`.
+    `CLAUDE_TMP/TTCut-ng/code-audit-run7/messungen.md` [gelöscht 2026-10-11].
   - **Batches:** B5+B6 mechanisch und tot (`IMuxProvider`,
     `mVideoSyncOffsetMs`, ungenutzte mplex-Hashes, veraltete Kommentare,
     zwei deutsche Texte ohne `tr()`); B1 `TTMkvVideoOptions` statt fünf
@@ -4505,6 +4505,76 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 - **Dirty-Tracking: "Neues Projekt" Warnung nur bei echten Änderungen** → Completed (v0.62.1)
 
 ### Werkzeuge und Infrastruktur
+
+- **Belege gehören nicht nach `CLAUDE_TMP`** (2026-08-23) → **DONE
+  (2026-11-30, Zweig `feature/file-layout-4-evidence`)**. Die Regel, die
+  seither gilt:
+  - Was eine getrackte Datei, das Gedächtnis oder `TODO.md` als Beleg nennt,
+    liegt ab seiner Entstehung in `$TTCUT_EVIDENCE` (`tools/paths.sh`), oder
+    seine Zahlen stehen im Text.
+  - Ist das NAS bei der Entstehung aus, wartet der Beleg in
+    `$TTCUT_WORK/evidence-pending`; `run-gates.sh` meldet den Ordner am Ende
+    jedes Laufs, der bis zu den Urteilen kommt, solange etwas darin liegt
+    (Gate `paths`). Dieser Ordner kann in `CLAUDE_TMP` liegen (so auf dem
+    Entwicklungsrechner); abgesehen davon ist `CLAUDE_TMP` Wegwerfplatz, und
+    gelöscht wird auch dort nur namentlich.
+
+  Durchgang 2026-11-30 durch `CLAUDE_TMP/TTCut-ng` (99 Einträge) mit dem
+  Anwender in drei Blöcken. Kopiert nach `$TTCUT_EVIDENCE/claude-tmp/`: 329,
+  1044 und 23 Dateien (501,9 + 56,2 + 6,7 MB), je per `cmp` und
+  am Seitencache vorbei gegen eine SHA-256-Liste gelesen, 0 Abweichungen; die
+  Listen liegen als `SHA256-claude-tmp-block{1,2,3}` daneben. Gelöscht wurde
+  nur namentlich nach Freigabe. Geblieben sind die Originale der Blöcke 1
+  und 2 und die Arbeitsdateien der Gates an ihren festen Pfaden; die
+  Originale von Block 3 sind gelöscht, dort ist die NAS die einzige Kopie.
+  `noinfo-test/{A,B}/tux.264` sind Links auf den alten Ort des Testvideos und
+  gehen ins Leere; das Video liegt in `$TTCUT_VIDEOS`. Verweise auf früher
+  Verlorenes sind gekennzeichnet; die Standardpfade in
+  `docs/code-audit/build-verdicts-*.py` blieben unverändert (Archiv, der Pfad
+  ist das erste Argument). `defect_slice.ts` fehlt weiterhin (TODO,
+  `gate_audiofix.sh` Check 18).
+
+  Der Eintrag, wie er in `TODO.md` stand:
+
+  Beim Sitzungsabschluss gemessen: von 42 Pfaden, auf die
+  `TODO.md`, `docs/` und das Gedächtnis in `/usr/local/src/CLAUDE_TMP/TTCut-ng/`
+  verweisen, existierten **41 nicht mehr** — vernichtet beim Purge am
+  2026-08-16. Das Verzeichnis ist von der Sicherung ausgeschlossen
+  (`excludes-root.txt`), überlebt also weder ein `rm -rf` noch einen
+  Plattenverlust.
+
+  71 der 76 einzelnen Verweise waren bereits als verloren gekennzeichnet; die
+  restlichen fünf sind es seit heute. Gerettet wurde dabei das einzige noch
+  lebende Stück: `av_sync_check/measure_sync.py` liegt jetzt als
+  `tools/diag/measure_av_sync.py` im Repo.
+
+  **Offen ist die Regel dahinter**: Messwerkzeuge, Baselines und Repro-Material,
+  auf die TODO oder Memory verweisen, müssen beim Entstehen an einen gesicherten
+  Ort — ins Repo oder unter `/home/` —, nicht ins Temp-Verzeichnis. Solange das
+  nicht festgelegt ist, wiederholt sich der Verlust beim nächsten Aufräumen.
+
+  **Aufgeräumt am 2026-10-11 auf Wunsch des Anwenders** (nach dem Release
+  v0.86.0): gelöscht wurden 101 Einträge ohne jeden Verweis, die Gate-Läufe
+  vom Vortag, 13 Bildschirmfotos und die folgenden 39 Einträge, die nur noch
+  `docs/completed-work.md` oder ein Skript unter `docs/code-audit/` als
+  Fundort nannte — Verweise dorthin zeigen seither ins Leere, die Befunde
+  selbst stehen in `docs/completed-work.md`:
+  `abgleich168`, `check.qm`, `code-audit-2026-09-05`,
+  `code-audit-2026-09-05-demux`, `code-audit-2026-09-12`,
+  `code-audit-2026-09-12-review`, `code-audit-2026-09-13`,
+  `code-audit-2026-09-13b`, `code-audit-2026-09-13c`,
+  `code-audit-2026-09-13-review`, `code-audit-backlog1c`,
+  `code-audit-backlog1d`, `code-audit-reconcile1`, `code-audit-reconcile2`,
+  `code-audit-run12`, `code-audit-run12b`, `code-audit-run13`,
+  `code-audit-run13b`, `code-audit-run14`, `code-audit-run14c`,
+  `code-audit-run5`, `code-audit-run5b`, `code-audit-run5-review`,
+  `code-audit-run6`, `code-audit-run6b`, `code-audit-run7`,
+  `code-audit-run7c`, `code-audit-run8`, `code-audit-run8c`,
+  `code-audit-run9`, `code-audit-run9c`, `code-audit-run9d`,
+  `demux-framerate-ab`, `demux-zonesync-tests`, `donorfill-app-work`,
+  `donorfill-xdg`, `fadeout`, `novui-block.sh`, `rule-wire`.
+  Der jüngste Scan des Code-Audits (`code-audit-run18`, Eingabe `--previous`
+  des nächsten Laufs) und die Hörproben (`hoerproben`) sind geblieben.
 
 - **Ein Lauf ohne Fenster schrieb in die Einstellungen des Anwenders** →
   **DONE (2026-10-14, Zweig `fix/headless-settings-readonly`)**, Spec
