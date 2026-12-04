@@ -807,7 +807,7 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
     Berlin 05x06 (0, 2, 3), Comedy Central AV-async (0, 1), RTLZWEI
     (`7081-7081` = Paket 11834). ServusTV: Paket 0 (Gruppenrand) jetzt als
     Frame statt Stille, ohne Meldung.
-  - Dabei gefunden und behoben (`d05e3d06`): ein geretteter erster Frame
+  - Dabei gefunden und behoben (`28749f60`): ein geretteter erster Frame
     galt als „erster kopierter Frame“, die MD5-Probe gegen das Quellpaket
     schlug fehl, ServusTV verlor `audio_0/1_start_offset_ms=6` und
     `av_offset_ms=6`. Gates: `audiofix_assemble` „first packet rescued“,
