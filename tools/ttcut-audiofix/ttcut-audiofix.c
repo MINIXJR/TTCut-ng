@@ -601,24 +601,40 @@ static void print_report(const codec_ops_t *ops, const walk_stats_t *st)
 
 /* ---------- Assemble mode (-p) ----------
  * Builds an ES from a slot plan written by ttcut-demux's plan_audio_slots:
- *   k SIZE  the next SIZE input bytes are one frame -> copy it; when they do
- *           not parse as exactly one frame (damaged payload) write a silence
- *           frame instead, so the slot - and every slot after it - stays
- *           where the plan put it
+ *   k SIZE  the next SIZE input bytes are one frame -> copy it. When they
+ *           are not exactly one frame (a damaged packet) and hold a whole
+ *           frame next to junk, that frame is copied and the junk dropped
+ *           (rescued); without a whole frame a silence frame is written. The
+ *           slot - and every slot after it - stays where the plan put it
  *   d SIZE  skip SIZE input bytes (a frame without a picture)
  *   s N     write N silence frames (slots without a frame)
  * Silence frame: for MP2 built from the header of the neighbouring real
  * frame (mp2_make_silence), otherwise the first valid frame of the silence
  * file. A k op that runs past the input end writes a silence frame too
  * (counted as short); input bytes behind the last op are not copied
- * (tail_bytes). */
-/* first_copy_*: where the first frame that was COPIED (not replaced) comes
- * from - its packet index, i.e. the number of k and d ops before it - and
- * the byte offset it was written to; packet -1 = nothing was copied. */
+ * (tail_bytes).
+ * Damaged packets, measured 2026-12-04 on the corpus (870): 577 junk + one
+ * whole frame at the end, 228 one whole frame at the start + junk, 65
+ * without a whole frame, never two. Before the slot rule the sanitizer kept
+ * such a frame; the CRC is not checked here, as for every copied frame -
+ * the sanitizer that runs on the placed track reports a bad one. */
+/* first_copy_*: where the first frame that was COPIED as its whole packet
+ * (not replaced, not rescued) comes from - its packet index, i.e. the number
+ * of k and d ops before it - and the byte offset it was written to; packet
+ * -1 = nothing was copied. A rescued frame does not count: ttcut-demux
+ * proves the start offset by hashing that packet against ffprobe, and a
+ * rescued frame lacks the packet's junk.
+ * rescued / silenced: one entry per damaged packet, printed as
+ * PKT@MS:BYTES - PKT as first_copy_packet, MS = start of its slot in the
+ * output track, BYTES = input bytes of the packet not written. */
+typedef struct { uint64_t pkt, ms; uint32_t bytes; } asm_damage_t;
+
 typedef struct {
-    uint64_t kept, dropped, silence, replaced, shortk;
+    uint64_t kept, dropped, silence, replaced, shortk, rescued;
     long long first_copy_packet;
     uint64_t  first_copy_offset;
+    asm_damage_t *resc; size_t nresc;
+    asm_damage_t *sild; size_t nsild;
 } asm_stats_t;
 
 #define ASM_SILENCE_CAP 2048        /* largest Layer II frame: 1729 bytes */
@@ -632,12 +648,60 @@ typedef struct {
     uint8_t        built_hdr[4];    /* header the built frame was made from */
 } asm_silence_t;
 
-/* Writes one silence frame for the input position pos and adds its size to
- * *written. With a builder (MP2) the frame takes the header of the next
- * valid input frame at or behind pos, else of the last kept frame; without
- * one, or when the input offers no template, the -s frame is written. */
+/* Time of the output track: samples written so far, and the sample rate of
+ * the first frame written. */
+typedef struct { uint64_t samples; uint32_t rate; } asm_clock_t;
+
+static void clock_add(const codec_ops_t *ops, asm_clock_t *clk, const uint8_t *f, size_t len)
+{
+    frame_info_t fi;
+    if (ops->parse_frame(f, len, &fi) <= 0) return;
+    clk->samples += fi.samples;
+    if (clk->rate == 0) clk->rate = fi.samplerate;
+}
+
+static uint64_t clock_ms(const asm_clock_t *clk)
+{
+    if (clk->rate == 0) return 0;
+    return (uint64_t)((double)clk->samples * 1000.0 / clk->rate + 0.5);
+}
+
+/* Appends a damaged packet to a capped report list (MAX_REPORT_ITEMS, as the
+ * sanitizer's lists; the counters go on beyond it). */
+static void record_damage(asm_damage_t **list, size_t *n, uint64_t pkt, uint64_t ms, uint32_t bytes)
+{
+    asm_damage_t *d = report_append((void **)list, n, sizeof **list);
+    if (!d) return;
+    d->pkt = pkt; d->ms = ms; d->bytes = bytes;
+}
+
+/* The whole frame inside a damaged packet [p, p+n): the first offset at
+ * which a frame parses and lies wholly inside the packet. ref = the last
+ * copied frame, NULL before the first one: a frame whose fixed parameters
+ * differ from it (sample rate, MPEG layer/version - the sanitizer's resync
+ * rule) is a header pattern in the junk, not a frame of this track.
+ * Returns the frame size and sets *at, 0 = no whole frame. */
+static ssize_t find_whole_frame(const codec_ops_t *ops, const uint8_t *p, size_t n,
+                                const frame_info_t *ref, size_t *at, frame_info_t *out)
+{
+    for (size_t q = 0; q + 4 <= n; q++) {
+        ssize_t fs = ops->parse_frame(p + q, n - q, out);
+        if (fs > 0 && (size_t)fs <= n - q && (!ref || ops->params_plausible(ref, out))) {
+            *at = q;
+            return fs;
+        }
+    }
+    return 0;
+}
+
+/* Writes one silence frame for the input position pos, adds its size to
+ * *written and its samples to clk. With a builder (MP2) the frame takes the
+ * header of the next valid input frame at or behind pos, else of the last
+ * kept frame; without one, or when the input offers no template, the -s
+ * frame is written. */
 static bool write_silence(const codec_ops_t *ops, const uint8_t *in, size_t in_len, size_t pos,
-                          const uint8_t *last_kept, asm_silence_t *sl, FILE *sink, uint64_t *written)
+                          const uint8_t *last_kept, asm_silence_t *sl, FILE *sink, uint64_t *written,
+                          asm_clock_t *clk)
 {
     const uint8_t *tmpl = NULL;
     size_t tmpl_len = 0;
@@ -657,24 +721,34 @@ static bool write_silence(const codec_ops_t *ops, const uint8_t *in, size_t in_l
         }
         if (sl->built_len > 0) {
             *written += sl->built_len;
+            clock_add(ops, clk, sl->built, sl->built_len);
             return fwrite(sl->built, 1, sl->built_len, sink) == sl->built_len;
         }
     }
     *written += sl->file_len;
+    clock_add(ops, clk, sl->file_frame, sl->file_len);
     return fwrite(sl->file_frame, 1, sl->file_len, sink) == sl->file_len;
+}
+
+static void print_damage(const char *key, const asm_damage_t *d, size_t n)
+{
+    fputs(key, stdout);
+    for (size_t i = 0; i < n; i++)
+        printf("%s%" PRIu64 "@%" PRIu64 ":%u", i ? "," : "", d[i].pkt, d[i].ms, d[i].bytes);
 }
 
 static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
                     const uint8_t *sil, size_t sil_len, FILE *plan, FILE *sink,
                     asm_stats_t *st, size_t *tail_bytes)
 {
-    frame_info_t fi;
+    frame_info_t fi, last_fi;
     size_t pos = 0;
     char op;
     unsigned long long arg;
     int nread;
     const uint8_t *last_kept = NULL;
     uint64_t out_bytes = 0, packets = 0;
+    asm_clock_t clk = {0, 0};
     asm_silence_t sl;
     memset(&sl, 0, sizeof sl);
     sl.file_frame = sil;
@@ -685,19 +759,32 @@ static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
         if (op == 'k') {
             bool valid = fits
                       && ops->parse_frame(in + pos, in_len - pos, &fi) == (ssize_t)arg;
-            if (valid) {
-                if (fwrite(in + pos, 1, (size_t)arg, sink) != (size_t)arg) return 2;
-                if (st->first_copy_packet < 0) {
+            size_t at = 0;
+            ssize_t whole = 0;
+            if (!valid && fits)
+                whole = find_whole_frame(ops, in + pos, (size_t)arg, last_kept ? &last_fi : NULL, &at, &fi);
+            if (valid || whole > 0) {
+                const uint8_t *f = in + pos + at;
+                size_t flen = valid ? (size_t)arg : (size_t)whole;
+                if (!valid)
+                    record_damage(&st->resc, &st->nresc, packets, clock_ms(&clk), (uint32_t)(arg - flen));
+                if (fwrite(f, 1, flen, sink) != flen) return 2;
+                if (valid && st->first_copy_packet < 0) {
                     st->first_copy_packet = (long long)packets;
                     st->first_copy_offset = out_bytes;
                 }
-                out_bytes += arg;
-                last_kept = in + pos;
-                st->kept++;
+                out_bytes += flen;
+                clk.samples += fi.samples;
+                if (clk.rate == 0) clk.rate = fi.samplerate;
+                last_kept = f;
+                last_fi = fi;
+                if (valid) st->kept++; else st->rescued++;
             } else {
+                if (fits)
+                    record_damage(&st->sild, &st->nsild, packets, clock_ms(&clk), (uint32_t)arg);
                 /* template: the frame behind the damaged one */
                 size_t from = fits ? pos + (size_t)arg : in_len;
-                if (!write_silence(ops, in, in_len, from, last_kept, &sl, sink, &out_bytes)) return 2;
+                if (!write_silence(ops, in, in_len, from, last_kept, &sl, sink, &out_bytes, &clk)) return 2;
                 if (fits) st->replaced++; else st->shortk++;
             }
             pos = fits ? pos + (size_t)arg : in_len;
@@ -708,7 +795,7 @@ static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
             packets++;
         } else if (op == 's') {
             for (unsigned long long i = 0; i < arg; i++)
-                if (!write_silence(ops, in, in_len, pos, last_kept, &sl, sink, &out_bytes)) return 2;
+                if (!write_silence(ops, in, in_len, pos, last_kept, &sl, sink, &out_bytes, &clk)) return 2;
             st->silence += arg;
         } else {
             fprintf(stderr, "Error: unknown plan op '%c'\n", op);
@@ -717,7 +804,7 @@ static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
     }
     if (nread != EOF) {   /* a line that is not "<op> <number>" */
         fprintf(stderr, "Error: malformed plan line after %llu ops\n",
-                (unsigned long long)(st->kept + st->dropped + st->replaced + st->shortk));
+                (unsigned long long)(st->kept + st->rescued + st->dropped + st->replaced + st->shortk));
         return 2;
     }
     *tail_bytes = in_len - pos;
@@ -854,13 +941,20 @@ int main(int argc, char *argv[])
                 unlink(out_path);
             }
         }
-        if (asm_rc == 0)
+        if (asm_rc == 0) {
             printf("kept=%llu dropped=%llu silence=%llu replaced=%llu short=%llu tail_bytes=%zu"
-                   " first_copy_packet=%lld first_copy_offset=%llu\n",
+                   " first_copy_packet=%lld first_copy_offset=%llu rescued=%llu",
                    (unsigned long long)ast.kept, (unsigned long long)ast.dropped,
                    (unsigned long long)ast.silence, (unsigned long long)ast.replaced,
                    (unsigned long long)ast.shortk, tail,
-                   ast.first_copy_packet, (unsigned long long)ast.first_copy_offset);
+                   ast.first_copy_packet, (unsigned long long)ast.first_copy_offset,
+                   (unsigned long long)ast.rescued);
+            print_damage(" rescued_packets=", ast.resc, ast.nresc);
+            print_damage(" silenced_packets=", ast.sild, ast.nsild);
+            printf("\n");
+        }
+        free(ast.resc);
+        free(ast.sild);
         munmap(sil_map, sil_len);
         munmap(mapped, len);
         return asm_rc;

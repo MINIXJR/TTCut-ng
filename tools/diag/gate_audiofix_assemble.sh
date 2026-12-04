@@ -33,7 +33,7 @@ N=$(( $(stat -c %s "$WORK/src.mp2") / FS ))
   for i in $(seq 17 $((N - 1))); do echo "k $FS"; done; } > "$WORK/plan.txt"
 "$BIN" -p "$WORK/plan.txt" -s "$WORK/sil.mp2" "$WORK/src.mp2" "$WORK/out.mp2" > "$WORK/stats.txt" 2>&1; RC=$?
 [ "$RC" = 0 ] && ok "exit 0" || bad "exit $RC: $(head -1 "$WORK/stats.txt")"
-grep -q "^kept=$((N - 2)) dropped=2 silence=3 replaced=0 short=0 tail_bytes=0 first_copy_packet=0 first_copy_offset=0$" "$WORK/stats.txt" \
+grep -q "^kept=$((N - 2)) dropped=2 silence=3 replaced=0 short=0 tail_bytes=0 first_copy_packet=0 first_copy_offset=0 rescued=0 rescued_packets= silenced_packets=$" "$WORK/stats.txt" \
   && ok "stats: $(cat "$WORK/stats.txt")" || bad "stats: $(head -1 "$WORK/stats.txt")"
 
 python3 - "$WORK" "$FS" "$N" <<'EOF' && ok "frame placement" || bad "frame placement"
@@ -64,7 +64,7 @@ w, fs = sys.argv[1], int(sys.argv[2])
 d = bytearray(open(f"{w}/src.mp2", "rb").read()); d[20*fs] = 0x00; open(f"{w}/dmg.mp2", "wb").write(d)
 EOF
 "$BIN" -p "$WORK/plan.txt" -s "$WORK/sil.mp2" "$WORK/dmg.mp2" "$WORK/out2.mp2" > "$WORK/stats2.txt" 2>&1
-grep -q " replaced=1 " "$WORK/stats2.txt" && ok "damaged keep replaced" || bad "damaged keep: $(head -1 "$WORK/stats2.txt")"
+grep -q " replaced=1 .* rescued=0 rescued_packets= silenced_packets=20@504:576$" "$WORK/stats2.txt" && ok "damaged keep replaced, listed as packet 20 at 504 ms" || bad "damaged keep: $(head -1 "$WORK/stats2.txt")"
 python3 - "$WORK" "$FS" <<'EOF' && ok "damaged slot holds a silence frame, following frames unshifted" || bad "damaged slot"
 import sys
 w, fs = sys.argv[1], int(sys.argv[2])
@@ -77,7 +77,7 @@ EOF
 # Plan running past the input: the k ops beyond EOF become silence, counted as short.
 { for i in $(seq 1 $((N + 2))); do echo "k $FS"; done; } > "$WORK/plan3.txt"
 "$BIN" -p "$WORK/plan3.txt" -s "$WORK/sil.mp2" "$WORK/src.mp2" "$WORK/out3.mp2" > "$WORK/stats3.txt" 2>&1
-grep -q "^kept=$N dropped=0 silence=0 replaced=0 short=2 tail_bytes=0 first_copy_packet=0 first_copy_offset=0$" "$WORK/stats3.txt" \
+grep -q "^kept=$N dropped=0 silence=0 replaced=0 short=2 tail_bytes=0 first_copy_packet=0 first_copy_offset=0 rescued=0 rescued_packets= silenced_packets=$" "$WORK/stats3.txt" \
   && ok "short keeps become silence" || bad "short: $(head -1 "$WORK/stats3.txt")"
 
 # Where the first COPIED frame comes from and where it went: packet index
@@ -92,7 +92,7 @@ d = bytearray(open(f"{w}/src.mp2", "rb").read()); d[2*fs] = 0x00; open(f"{w}/dmg
 EOF
 { echo "d $FS"; echo "d $FS"; echo "s 3"; for i in $(seq 1 10); do echo "k $FS"; done; } > "$WORK/plan6.txt"
 "$BIN" -p "$WORK/plan6.txt" -s "$WORK/sil.mp2" "$WORK/dmg2.mp2" "$WORK/out6.mp2" > "$WORK/stats6.txt" 2>&1
-grep -q " replaced=1 .* first_copy_packet=3 first_copy_offset=$((4 * FS))$" "$WORK/stats6.txt" \
+grep -q " replaced=1 .* first_copy_packet=3 first_copy_offset=$((4 * FS)) rescued=0 " "$WORK/stats6.txt" \
   && cmp -s <(tail -c +$((4 * FS + 1)) "$WORK/out6.mp2" | head -c "$FS") <(tail -c +$((3 * FS + 1)) "$WORK/dmg2.mp2" | head -c "$FS") \
   && ok "first copied frame reported: packet 3 at byte $((4 * FS))" || bad "first copy: $(head -1 "$WORK/stats6.txt")"
 
@@ -113,6 +113,86 @@ n_packets() { ffprobe -v error -select_streams a:0 -count_packets -show_entries 
 [ "$(first_pos "$WORK/out4.mp2")" = 0 ] && [ "$(n_packets "$WORK/out4.mp2")" = $((N + 1)) ] \
   && ok "one leading silence frame: libav reads all $((N + 1)) frames from byte 0" \
   || bad "one leading silence frame: libav starts at byte $(first_pos "$WORK/out4.mp2"), $(n_packets "$WORK/out4.mp2") of $((N + 1)) packets"
+
+# Damaged packets that hold one whole frame (measured 2026-12-04 on the
+# corpus: junk in front of the frame, or the frame followed by junk): the
+# frame goes to the slot, the junk is dropped, the packet is listed as
+# PKT@MS:BYTES (BYTES = bytes not written). A packet without a whole frame
+# becomes silence and is listed too. Every later slot stays where it was.
+# mkdmg NAME PKT KIND NJUNK: input NAME.mp2 and plan NAME.plan, all frames of
+# src.mp2, packet PKT changed: front = NJUNK bytes 0x55 + frame, back = frame
+# + NJUNK bytes, bytes = NJUNK bytes 0x55 instead of the frame, cut = the
+# first NJUNK bytes of the frame instead of the frame.
+mkdmg() {
+    python3 - "$WORK" "$FS" "$N" "$@" <<'EOF'
+import sys
+w, fs, n, name, pkt, kind, nj = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]), sys.argv[6], int(sys.argv[7])
+src = open(f"{w}/src.mp2", "rb").read()
+fr = [src[i*fs:(i+1)*fs] for i in range(n)]
+junk = b"\x55" * nj
+p = {"front": junk + fr[pkt], "back": fr[pkt] + junk, "bytes": junk, "cut": fr[pkt][:nj]}[kind]
+pk = fr[:pkt] + [p] + fr[pkt+1:]
+open(f"{w}/{name}.mp2", "wb").write(b"".join(pk))
+open(f"{w}/{name}.plan", "w").write("".join(f"k {len(x)}\n" for x in pk))
+EOF
+}
+for kind in front back; do
+    mkdmg "j$kind" 30 "$kind" 100
+    "$BIN" -p "$WORK/j$kind.plan" -s "$WORK/sil.mp2" "$WORK/j$kind.mp2" "$WORK/oj$kind.mp2" > "$WORK/sj$kind.txt" 2>&1
+    grep -q "^kept=$((N - 1)) dropped=0 silence=0 replaced=0 short=0 tail_bytes=0 .* rescued=1 rescued_packets=30@720:100 silenced_packets=$" "$WORK/sj$kind.txt" \
+      && cmp -s "$WORK/oj$kind.mp2" "$WORK/src.mp2" \
+      && ok "junk $kind of a frame: frame kept in its slot, packet 30 listed (720 ms, 100 bytes)" \
+      || bad "junk $kind: $(head -1 "$WORK/sj$kind.txt"); output equal to source: $(cmp -s "$WORK/oj$kind.mp2" "$WORK/src.mp2" && echo yes || echo no)"
+done
+# The first packet rescued: first_copy_* must name the first packet copied
+# whole (packet 1 at byte FS) - ttcut-demux proves the start offset on that
+# frame against its source packet, which a rescued frame (junk dropped) can
+# never match (ServusTV corpus recording, 2026-12-04: offset lost).
+mkdmg jfirst 0 front 30
+"$BIN" -p "$WORK/jfirst.plan" -s "$WORK/sil.mp2" "$WORK/jfirst.mp2" "$WORK/ojfirst.mp2" > "$WORK/sjfirst.txt" 2>&1
+grep -q " first_copy_packet=1 first_copy_offset=$FS rescued=1 rescued_packets=0@0:30 " "$WORK/sjfirst.txt" \
+  && ok "first packet rescued: first_copy names packet 1 at byte $FS" || bad "first packet rescued: $(head -1 "$WORK/sjfirst.txt")"
+for spec in "bytes 3" "cut 300"; do
+    set -- $spec
+    mkdmg "n$1" 30 "$1" "$2"
+    "$BIN" -p "$WORK/n$1.plan" -s "$WORK/sil.mp2" "$WORK/n$1.mp2" "$WORK/on$1.mp2" > "$WORK/sn$1.txt" 2>&1
+    python3 - "$WORK" "$FS" "$N" "$1" <<'EOF' && grep -q " replaced=1 .* rescued=0 rescued_packets= silenced_packets=30@720:$2$" "$WORK/sn$1.txt" \
+      && ok "no whole frame ($1, $2 bytes): silence in slot 30, listed, later slots unshifted" || bad "no whole frame ($1): $(head -1 "$WORK/sn$1.txt")"
+import sys
+w, fs, n, k = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+src = open(f"{w}/src.mp2", "rb").read(); out = open(f"{w}/on{k}.mp2", "rb").read()
+f = lambda d, i: d[i*fs:(i+1)*fs]
+assert len(out) == n * fs, len(out)
+assert out[:30*fs] == src[:30*fs]
+assert f(out, 30)[4:] == bytes(fs - 4) and f(out, 30)[:2] == b"\xff\xfd", f(out, 30)[:8].hex()
+assert out[31*fs:] == src[31*fs:]
+EOF
+done
+
+# AC3: the frame comes first, then junk, and the frame body is damaged (the
+# shape of 225 corpus packets). -p copies it without a CRC check; the
+# sanitizer that runs on the placed track reports it.
+FA=768   # AC3 192 kbit/s @ 48 kHz
+ffmpeg -v error -y -f lavfi -i "sine=f=440:r=48000" -t 2.4 -ac 2 -c:a ac3 -b:a 192k "$WORK/src.ac3" || { echo "FAIL: ffmpeg ac3"; exit 1; }
+ffmpeg -v error -y -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 1 -c:a ac3 -b:a 192k "$WORK/sil.ac3" || { echo "FAIL: ffmpeg ac3"; exit 1; }
+NA=$(( $(stat -c %s "$WORK/src.ac3") / FA ))
+python3 - "$WORK" "$FA" "$NA" <<'EOF'
+import sys
+w, fs, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+src = open(f"{w}/src.ac3", "rb").read()
+fr = [bytearray(src[i*fs:(i+1)*fs]) for i in range(n)]
+fr[20][fs // 2] ^= 0xFF
+open(f"{w}/flip.ac3", "wb").write(b"".join(fr))
+pk = [bytes(x) for x in fr]; pk[20] = pk[20] + b"\x55" * 200
+open(f"{w}/jac3.ac3", "wb").write(b"".join(pk))
+open(f"{w}/jac3.plan", "w").write("".join(f"k {len(x)}\n" for x in pk))
+EOF
+"$BIN" -p "$WORK/jac3.plan" -s "$WORK/sil.ac3" "$WORK/jac3.ac3" "$WORK/ojac3.ac3" > "$WORK/sjac3.txt" 2>&1
+"$BIN" -a "$WORK/ojac3.ac3" > "$WORK/ajac3.txt" 2>&1
+grep -q " rescued=1 rescued_packets=20@640:200 silenced_packets=$" "$WORK/sjac3.txt" && cmp -s "$WORK/ojac3.ac3" "$WORK/flip.ac3" \
+  && grep -q "^crc_bad_frames=20@640$" "$WORK/ajac3.txt" \
+  && ok "AC3 frame + junk, damaged body: frame copied, packet 20 listed, sanitizer reports CRC at frame 20" \
+  || bad "AC3 frame + junk: $(head -1 "$WORK/sjac3.txt"); $(grep crc_bad "$WORK/ajac3.txt"); output equal to damaged source: $(cmp -s "$WORK/ojac3.ac3" "$WORK/flip.ac3" && echo yes || echo no)"
 
 # A track with CRC whose first frame is joint stereo and the rest stereo
 # (libtwolame, 128 kbit/s = 384 B frames): every built silence frame has
