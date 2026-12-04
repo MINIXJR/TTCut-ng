@@ -43,7 +43,7 @@ C="$TTCUT_VIDEOS"
 WORK=/usr/local/src/CLAUDE_TMP/TTCut-ng/refactor-identity
 FIX="$WORK/fixtures"
 MIXED=/usr/local/src/CLAUDE_TMP/TTCut-ng/ac3fix-gate/fixtures/mixed.ac3
-export PATH="$ROOT/tools/ttcut-ac3fix:$ROOT/tools/ttcut-audiofix:$PATH"
+export PATH="$ROOT/tools/ttcut-pts-analyze:$ROOT/tools/ttcut-ac3fix:$ROOT/tools/ttcut-audiofix:$PATH"
 export QT_QPA_PLATFORM=offscreen
 # Private settings and cache, as run-gates.sh does: the harnesses read
 # TTSettings (the smart-cut abort harness takes the encoder preset/profile

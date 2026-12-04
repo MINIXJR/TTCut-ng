@@ -887,6 +887,14 @@ OUTDIR="${2:-$(dirname "$INPUT")}"
 # Check input file exists
 [ -f "$INPUT" ] || error "Input file not found: $INPUT"
 
+# ttcut-pts-analyze belongs to this ttcut-demux: its --boundaries mode
+# decides below which files of a VDR recording are read as one stream (without
+# it an audio frame is lost at every boundary of VDR's size split), and its
+# PTS analysis feeds the .info - stop before any work is done.
+if ! { ttcut-pts-analyze --help 2>&1 || true; } | grep -q -- '--boundaries'; then
+    error "ttcut-pts-analyze with the boundaries mode (--boundaries) not found in PATH - it decides which files of a VDR recording are read through. Install the ttcut-pts-analyze that belongs to this ttcut-demux."
+fi
+
 INPUT_DIR=$(dirname "$INPUT")
 
 #############################################################################
@@ -950,19 +958,51 @@ progress_set 0
 # Write concat-demuxer list file for VDR multi-file recordings. ffmpeg's
 # concat: protocol mishandles PTS resets at segment boundaries (audio
 # packets discarded when DTS appears to go backward); the concat demuxer
-# treats each segment as a separate input and stitches them logically,
+# treats each list entry as a separate input and stitches them logically,
 # surviving PTS resets.
+# One entry per group, not per file: VDR splits by size, so an audio or
+# subtitle PES can start in one file and end in the next - read as two
+# inputs it is a whole frame in neither, and its slot gets silence. Files
+# whose boundary ttcut-pts-analyze --boundaries finds byte-continuous are
+# one group, read through the concat: protocol as a single stream (no PTS
+# reset there). At a VDR cut joint the last PES can be cut short; reading
+# through would merge the cut frame with the next whole one, so such a
+# boundary stays a list boundary.
+SOURCE_GROUPS=("$ORIGINAL_INPUT")
 if [ "$VDR_MULTIFILE" = true ]; then
+    BOUNDARY_LOG="$OUTDIR/.boundaries_$$.log"
+    _CLEANUP_FILES+=("$BOUNDARY_LOG")
+    BOUNDARY_OUT=$(ttcut-pts-analyze --boundaries "${VDR_SEGMENTS[@]}" 2>"$BOUNDARY_LOG") \
+        || error "ttcut-pts-analyze --boundaries failed: $(head -1 "$BOUNDARY_LOG")"
+    # realpath: list file paths must be absolute, otherwise ffmpeg's concat
+    # demuxer resolves them relative to the list file's own directory
+    # (OUTDIR), not the working directory of ttcut-demux.
+    SOURCE_GROUPS=()
+    group=$(realpath "${VDR_SEGMENTS[0]}")
+    joined=0
+    for ((k = 1; k < ${#VDR_SEGMENTS[@]}; k++)); do
+        seg_abs=$(realpath "${VDR_SEGMENTS[$k]}")
+        if grep -q "^boundary=$k join=1 " <<< "$BOUNDARY_OUT"; then
+            group="$group|$seg_abs"
+            joined=$((joined + 1))
+            info "  read through: $(basename "${VDR_SEGMENTS[$((k - 1))]}") | $(basename "$seg_abs")"
+        else
+            [[ "$group" == *"|"* ]] && group="concat:$group"
+            SOURCE_GROUPS+=("$group")
+            group="$seg_abs"
+        fi
+    done
+    [[ "$group" == *"|"* ]] && group="concat:$group"
+    SOURCE_GROUPS+=("$group")
+    info "$joined of $(( ${#VDR_SEGMENTS[@]} - 1 )) file boundaries read through"
+
     CONCAT_LIST_FILE="$OUTDIR/.concat_list_$$.txt"
     : > "$CONCAT_LIST_FILE"
-    for seg in "${VDR_SEGMENTS[@]}"; do
-        # realpath: list file paths must be absolute, otherwise ffmpeg's
-        # concat demuxer resolves them relative to the list file's own
-        # directory (OUTDIR), not the working directory of ttcut-demux.
-        printf "file '%s'\n" "$(realpath "$seg")" >> "$CONCAT_LIST_FILE"
+    for group in "${SOURCE_GROUPS[@]}"; do
+        printf "file '%s'\n" "$group" >> "$CONCAT_LIST_FILE"
     done
     _CLEANUP_FILES+=("$CONCAT_LIST_FILE")
-    FFMPEG_INPUT_ARGS=(-f concat -safe 0 -i "$CONCAT_LIST_FILE")
+    FFMPEG_INPUT_ARGS=(-f concat -safe 0 -protocol_whitelist file,concat,crypto,data -i "$CONCAT_LIST_FILE")
 fi
 
 # Initialize cleanup flag for repaired temp file
@@ -1538,11 +1578,9 @@ if $ES_MODE; then
     SLOT_DIR="$OUTDIR/.slots_$$"
     mkdir -p "$SLOT_DIR"
     _CLEANUP_DIRS+=("$SLOT_DIR")
-    if [ "$VDR_MULTIFILE" = true ]; then
-        SLOT_SEGMENTS=("${VDR_SEGMENTS[@]}")
-    else
-        SLOT_SEGMENTS=("$ORIGINAL_INPUT")
-    fi
+    # The same groups as the concat list: the packet list of a group is what
+    # ffmpeg extracts from that list entry, a joined group probed as concat:.
+    SLOT_SEGMENTS=("${SOURCE_GROUPS[@]}")
     # Durations go to the slot functions as fractions: 1001/30000 or
     # 1152/44100 have no finite decimal, and six places drift by an audio
     # frame within 23 minutes.
@@ -1704,33 +1742,29 @@ if $ES_MODE; then
     #########################################################################
     ES_TOTAL_AUS=""
     ES_DOUBLED_PTS_CSV=""
-    if command -v ttcut-pts-analyze >/dev/null 2>&1; then
-        progress_set 16
-        step "Running PTS analysis on $ORIGINAL_INPUT ..."
-        # stderr goes to its own log: mixing it into stdout (old 2>&1)
-        # raced the block-buffered CSV line and truncated the captured
-        # list mid-stream (measured: 731 of 1296 entries + garbage).
-        PTS_STDERR_LOG="$OUTDIR/.pts_analyze.log"
-        _CLEANUP_FILES+=("$PTS_STDERR_LOG")
-        set +e
-        PTS_OUTPUT=$(ttcut-pts-analyze --verbose "$ORIGINAL_INPUT" 2>"$PTS_STDERR_LOG")
-        PTS_EXIT=$?
-        set -e
+    progress_set 16
+    step "Running PTS analysis on $ORIGINAL_INPUT ..."
+    # stderr goes to its own log: mixing it into stdout (old 2>&1)
+    # raced the block-buffered CSV line and truncated the captured
+    # list mid-stream (measured: 731 of 1296 entries + garbage).
+    PTS_STDERR_LOG="$OUTDIR/.pts_analyze.log"
+    _CLEANUP_FILES+=("$PTS_STDERR_LOG")
+    set +e
+    PTS_OUTPUT=$(ttcut-pts-analyze --verbose "$ORIGINAL_INPUT" 2>"$PTS_STDERR_LOG")
+    PTS_EXIT=$?
+    set -e
 
-        ES_TOTAL_AUS=$(echo "$PTS_OUTPUT" | grep -oP '^total_aus=\K[0-9]+' || true)
-        if [ "$PTS_EXIT" -eq 1 ]; then
-            ES_DOUBLED_PTS_CSV=$(echo "$PTS_OUTPUT" | grep -oP '^doubled_pts_aus=\K.*' || true)
-            if [ -n "$ES_DOUBLED_PTS_CSV" ]; then
-                count=$(echo "$ES_DOUBLED_PTS_CSV" | tr ',' '\n' | wc -l)
-                warn "PTS analysis: $count AUs with doubled PTS detected (field-picture pairs or TS corruption)"
-            fi
-        elif [ "$PTS_EXIT" -eq 2 ]; then
-            warn "PTS analysis failed (exit 2)"
+    ES_TOTAL_AUS=$(echo "$PTS_OUTPUT" | grep -oP '^total_aus=\K[0-9]+' || true)
+    if [ "$PTS_EXIT" -eq 1 ]; then
+        ES_DOUBLED_PTS_CSV=$(echo "$PTS_OUTPUT" | grep -oP '^doubled_pts_aus=\K.*' || true)
+        if [ -n "$ES_DOUBLED_PTS_CSV" ]; then
+            count=$(echo "$ES_DOUBLED_PTS_CSV" | tr ',' '\n' | wc -l)
+            warn "PTS analysis: $count AUs with doubled PTS detected (field-picture pairs or TS corruption)"
         fi
-        rm -f "$PTS_STDERR_LOG"
-    else
-        warn "ttcut-pts-analyze not found, skipping PTS analysis"
+    elif [ "$PTS_EXIT" -eq 2 ]; then
+        warn "PTS analysis failed (exit 2)"
     fi
+    rm -f "$PTS_STDERR_LOG"
 
     #########################################################################
     # AC3 HEADER REPAIR

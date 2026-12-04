@@ -668,6 +668,14 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
     demselben Ton.
 ## Low Priority
 
+- **`ttcut-demux` scheitert an `|` oder `'` im Pfad einer Mehrdatei-Aufnahme**
+  (gefunden 2026-12-04, auch mit dem Stand von master `a27d9419` gemessen;
+  nicht behoben). `|`: die Vorab-Abfragen lesen alle Dateien als
+  `concat:a|b|…`, der Lauf endet mit „No video stream found“ (rc 1). `'`:
+  die concat-Liste schreibt `file '…'` ohne Maskierung, der Lauf bricht
+  beim Herauslösen ohne Fehlermeldung ab (rc 254). Ob VDR solche Zeichen in
+  Verzeichnisnamen schreibt, ist nicht geprüft.
+
 - **Eine von Hand hinzugefügte Spur markiert das Projekt nicht als
   geändert** (2026-11-07, nicht beauftragt). Bearbeiten, Verschieben und
   Entfernen einer Ton- oder Untertitelspur setzen seit v0.87.0 das „*“;

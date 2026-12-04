@@ -69,7 +69,7 @@ open(dst, 'wb').write(d)
 print(f"damaged the slice start code of picture {n} (decode order)")
 PY
 
-PATH="$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-ac3fix:$PATH" \
+PATH="$ROOT/tools/ttcut-pts-analyze:$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-ac3fix:$PATH" \
     "$DEMUX" -e --no-subs -n rec damaged.ts "$WORK/es" > demux.log 2>&1 \
     || { echo "FAIL: ttcut-demux failed"; tail -n 5 demux.log; exit 1; }
 ES="$WORK/es/rec.$EXT"

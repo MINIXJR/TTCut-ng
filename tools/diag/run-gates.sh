@@ -182,6 +182,7 @@ demux_slot_e2e         unit  300  -
 demux_trailing_nulls   unit  60   -
 demux_glyph_lookup     unit  60   -
 pts_boundaries         unit  120  -
+demux_file_boundaries  unit  300  -
 au_without_slice       unit  600  test_au_count_match
 vdr_example_names      unit  120  -
 ocr_glyphs_selftest    unit  60   -
@@ -527,6 +528,7 @@ gate_demux_slot_e2e()        { need "$DEMUX" "$AUDIOFIX"; "$D/gate_demux_slot_e2
 gate_demux_trailing_nulls()  { need "$DEMUX"; "$D/gate_demux_trailing_nulls.sh"; }
 gate_demux_glyph_lookup()    { need "$DEMUX"; "$D/gate_demux_glyph_lookup.sh"; }
 gate_pts_boundaries()        { "$D/gate_pts_boundaries.sh"; }
+gate_demux_file_boundaries() { need "$DEMUX" "$AUDIOFIX"; "$D/gate_demux_file_boundaries.sh"; }
 # A picture without a slice NAL (slice start code damaged) must not make the
 # recording uncuttable; one generated recording per codec.
 gate_au_without_slice() { cases 300 au_without_slice_h264 au_without_slice_hevc; }

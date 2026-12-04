@@ -36,7 +36,7 @@ HEAD_MB="${HEAD_MB:-250}"
 [ -x "$ROOT/tools/ttcut-audiofix/ttcut-audiofix" ] || { echo "FAIL: ttcut-audiofix not built"; exit 1; }
 mkdir -p "$WORK"
 export XDG_CACHE_HOME="$WORK/xdg"
-export PATH="$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-ac3fix:$PATH"
+export PATH="$ROOT/tools/ttcut-pts-analyze:$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-ac3fix:$PATH"
 NPASS=0; NFAIL=0; NSKIP=0
 corpus_sync
 

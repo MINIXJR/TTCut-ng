@@ -283,7 +283,14 @@ Demux tool for H.264/H.265 TS files:
 **VDR Multi-File Support:**
 - VDR splits recordings into 2GB segments: 00001.ts, 00002.ts, ...
 - ttcut-demux auto-detects siblings when given the first segment
-- Uses ffmpeg concat protocol (no temporary concat file needed)
+- Reads the files through an ffmpeg concat-demuxer list, one entry per group:
+  files whose boundary `ttcut-pts-analyze --boundaries` finds byte-continuous
+  (a PES crossing it continues with exactly its missing bytes) form one
+  `concat:a|b` entry; a VDR cut joint, where the last PES can be cut short,
+  stays a list boundary. The slot rule probes the same groups. Needs the
+  `ttcut-pts-analyze` that ships with it (checked at the start)
+- A recording path containing `|` or `'` cannot be read (concat URL / list
+  syntax)
 - `-n NAME` parameter sets output basename (replaces file renaming workflow)
 - Duration calculation sums individual segment durations (ffprobe concat protocol bug workaround)
 - See `tools/vdr-demux-example.sh` for a complete VDR demux workflow example

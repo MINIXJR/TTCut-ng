@@ -22,7 +22,7 @@ AUDIT="$ROOT/tools/diag/av_track_audit.py"
 WORK="${W:-/usr/local/src/CLAUDE_TMP/TTCut-ng/demux-slot-e2e}/e2e"
 rm -rf "$WORK"; mkdir -p "$WORK"; cd "$WORK" || exit 1
 export XDG_CACHE_HOME="$WORK/xdg"
-REPO_PATH="$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-ac3fix:$PATH"
+REPO_PATH="$ROOT/tools/ttcut-pts-analyze:$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-ac3fix:$PATH"
 PASS=0; FAIL=0
 ok()  { echo "PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
@@ -88,7 +88,7 @@ echo "       $0 -f <in> <out>      Fix (write sanitized copy)" >&2
 exit 2
 EOF
 chmod +x oldbin/ttcut-audiofix
-rc=0; PATH="$WORK/oldbin:$PATH" "$DEMUX" -e --no-subs -n t a.ts out-D/ > demux-D.log 2>&1 || rc=$?
+rc=0; PATH="$WORK/oldbin:$REPO_PATH" "$DEMUX" -e --no-subs -n t a.ts out-D/ > demux-D.log 2>&1 || rc=$?
 [ "$rc" != 0 ] && grep -q 'ttcut-audiofix' demux-D.log && [ ! -e out-D/t.info ] \
     && ok "D: run stops without the -p mode ($(grep -o 'ttcut-audiofix.*' demux-D.log | head -1 | cut -c1-70))" \
     || bad "D: exit $rc, .info $( [ -e out-D/t.info ] && echo written || echo absent )"
