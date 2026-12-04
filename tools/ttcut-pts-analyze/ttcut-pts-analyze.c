@@ -863,11 +863,186 @@ static int detect_extra_frames(AccessUnit *aus, int count, int verbose,
 
 /* ---- main ---- */
 
+/* ---- File boundaries of a VDR recording (--boundaries) ----
+ *
+ * VDR splits a recording by size, so an audio (or subtitle) PES can start
+ * at the end of one file and continue at the start of the next. Read as two
+ * inputs, that PES is a whole frame in neither file. A boundary may be read
+ * through only when the bytes continue: for every PID whose last PES in A
+ * carries a length, B must hold exactly the missing payload bytes before
+ * that PID's next PES start, with continuous CC - and at least one PES must
+ * actually cross the boundary. At a VDR cut joint the last PES can be cut
+ * short (CC still continuous, VDR smooths it); reading through there would
+ * merge the cut frame with the next whole one. */
+
+#define BOUNDARY_WINDOW_PACKETS 40000   /* scanned at each file edge (7.5 MB) */
+#define TS_PID_COUNT            8192
+
+typedef struct {
+    bool    open;        /* the last PES start of this PID lies in A's window */
+    int     stream_id;
+    int64_t pes_bytes;   /* PES_packet_length + 6; 0 = length not given */
+    int64_t collected;   /* bytes of that PES (header included) found in A */
+    int     last_cc;
+    int64_t pts;         /* -1 if absent */
+    /* B side */
+    bool    decided;
+    int64_t continued;   /* payload bytes of this PID in B before its next PES start */
+    int     cc;
+    bool    cc_broken;
+} BoundaryPid;
+
+/* Verdict of one boundary between the mapped files A and B: 1 = read
+ * through, 0 = keep split. *continued counts PIDs whose PES crosses the
+ * boundary with matching bytes, *mismatch PIDs whose bytes do not fit. */
+static int judge_boundary(const uint8_t *a, int64_t asz, const uint8_t *b, int64_t bsz,
+                          bool verbose, int *continued, int *mismatch)
+{
+    *continued = 0;
+    *mismatch = 0;
+    if (asz < TS_PACKET_SIZE || bsz < TS_PACKET_SIZE || asz % TS_PACKET_SIZE != 0
+        || a[asz - TS_PACKET_SIZE] != TS_SYNC_BYTE || b[0] != TS_SYNC_BYTE) {
+        if (verbose)
+            fprintf(stderr, "  not a TS boundary on packet grid (size %lld, mod 188 = %lld)\n",
+                    (long long)asz, (long long)(asz % TS_PACKET_SIZE));
+        return 0;
+    }
+
+    BoundaryPid *pids = calloc(TS_PID_COUNT, sizeof(BoundaryPid));
+    if (!pids) {
+        fprintf(stderr, "Error: out of memory\n");
+        return -1;
+    }
+
+    /* A: the state of every PID at the end of the file */
+    int64_t a_packets = asz / TS_PACKET_SIZE;
+    int64_t first = a_packets > BOUNDARY_WINDOW_PACKETS ? a_packets - BOUNDARY_WINDOW_PACKETS : 0;
+    for (int64_t i = first; i < a_packets; i++) {
+        const uint8_t *pkt = a + i * TS_PACKET_SIZE;
+        int pid = ts_packet_pid(pkt);
+        if (pid < 0)
+            continue;
+        int plen;
+        const uint8_t *pl = ts_payload(pkt, &plen);
+        if (!pl)
+            continue;
+        BoundaryPid *s = &pids[pid];
+        s->last_cc = pkt[3] & 0x0F;
+        if (pkt[1] & 0x40) {
+            s->open = plen >= 9 && pl[0] == 0x00 && pl[1] == 0x00 && pl[2] == 0x01 && pl[3] >= 0xBC;
+            if (!s->open)
+                continue;
+            int len = (pl[4] << 8) | pl[5];
+            s->stream_id = pl[3];
+            s->pes_bytes = len ? len + 6 : 0;
+            s->collected = plen;
+            s->pts = (((pl[7] >> 6) & 0x02) && plen >= 14) ? parse_pes_timestamp(pl + 9) : -1;
+        } else if (s->open) {
+            s->collected += plen;
+        }
+    }
+
+    /* B: what follows each judged PID before its next PES start */
+    int64_t b_packets = bsz / TS_PACKET_SIZE;
+    if (b_packets > BOUNDARY_WINDOW_PACKETS)
+        b_packets = BOUNDARY_WINDOW_PACKETS;
+    for (int64_t i = 0; i < b_packets; i++) {
+        const uint8_t *pkt = b + i * TS_PACKET_SIZE;
+        int pid = ts_packet_pid(pkt);
+        if (pid < 0)
+            continue;
+        BoundaryPid *s = &pids[pid];
+        if (!s->open || s->pes_bytes == 0 || s->decided)
+            continue;
+        int plen;
+        const uint8_t *pl = ts_payload(pkt, &plen);
+        if (!pl)
+            continue;
+        int cc = pkt[3] & 0x0F;
+        int expect = ((s->continued == 0 ? s->last_cc : s->cc) + 1) & 0x0F;
+        if (cc != expect)
+            s->cc_broken = true;
+        s->cc = cc;
+        if (pkt[1] & 0x40)
+            s->decided = true;   /* the next PES starts: counting ends here */
+        else
+            s->continued += plen;
+    }
+
+    for (int pid = 0; pid < TS_PID_COUNT; pid++) {
+        BoundaryPid *s = &pids[pid];
+        if (!s->open || s->pes_bytes == 0)
+            continue;
+        if (!s->decided && s->continued == 0)
+            continue;   /* this PID never shows up in B's window */
+        int64_t missing = s->pes_bytes - s->collected;
+        const char *verdict;
+        if (missing < 0 || s->continued != missing || s->cc_broken) {
+            (*mismatch)++;
+            verdict = "MISMATCH";
+        } else if (missing > 0) {
+            (*continued)++;
+            verdict = "continued";
+        } else {
+            verdict = "ends at boundary";
+        }
+        if (verbose)
+            fprintf(stderr, "  pid %d sid 0x%02x last PES pts %.3f: %lld bytes missing, "
+                    "next file continues with %lld, CC %s -> %s\n",
+                    pid, s->stream_id, s->pts >= 0 ? s->pts / 90000.0 : -1.0,
+                    (long long)missing, (long long)s->continued,
+                    s->cc_broken ? "broken" : "ok", verdict);
+    }
+    free(pids);
+    return (*mismatch == 0 && *continued > 0) ? 1 : 0;
+}
+
+/* --boundaries: one line per boundary of files[0..nfiles-1]. Returns the
+ * exit code (0, or 2 on a fatal error). */
+static int run_boundaries(int nfiles, char **files, bool verbose)
+{
+    if (nfiles < 2) {
+        fprintf(stderr, "Error: --boundaries needs at least two files.\n");
+        return 2;
+    }
+    const uint8_t *a = NULL, *b = NULL;
+    int64_t asz = 0, bsz = 0;
+    if (open_mmap(files[0], &a, &asz) < 0)
+        return 2;
+    for (int i = 1; i < nfiles; i++) {
+        if (open_mmap(files[i], &b, &bsz) < 0) {
+            close_mmap(a, asz);
+            return 2;
+        }
+        if (verbose)
+            fprintf(stderr, "boundary %d: %s -> %s\n", i, files[i - 1], files[i]);
+        int continued, mismatch;
+        int join = judge_boundary(a, asz, b, bsz, verbose, &continued, &mismatch);
+        if (join < 0) {
+            close_mmap(a, asz);
+            close_mmap(b, bsz);
+            return 2;
+        }
+        printf("boundary=%d join=%d continued=%d mismatch=%d\n", i, join, continued, mismatch);
+        close_mmap(a, asz);
+        a = b;
+        asz = bsz;
+    }
+    close_mmap(a, asz);
+    return 0;
+}
+
 static void print_usage(const char *prog)
 {
     fprintf(stderr,
-        "Usage: %s [--verbose] <file.ts>\n\n"
+        "Usage: %s [--verbose] <file.ts>\n"
+        "       %s --boundaries [--verbose] <file1.ts> <file2.ts> [...]\n\n"
         "Analyze TS file for extra frames via PTS grid analysis.\n\n"
+        "--boundaries judges each boundary between consecutive files of a\n"
+        "recording split by size (VDR 00001.ts, 00002.ts, ...): may the files be\n"
+        "read through there? Only where a PES crosses the boundary and every\n"
+        "PES with a length continues with exactly its missing bytes.\n"
+        "  boundary=<n> join=<0|1> continued=<PIDs> mismatch=<PIDs>   per boundary\n\n"
         "Options:\n"
         "  --verbose, -v   Show progress on stderr\n"
         "  --help, -h      Show this help\n\n"
@@ -879,7 +1054,7 @@ static void print_usage(const char *prog)
         "  0  Clean stream\n"
         "  1  Extra frames detected\n"
         "  2  Fatal error\n",
-        prog);
+        prog, prog);
 }
 
 /* Verbose: how many AUs carry a DTS and a PTS. */
@@ -912,8 +1087,10 @@ static void print_doubled_pts_list(const AccessUnit *aus, int au_count)
 int main(int argc, char *argv[])
 {
     bool verbose = false;
+    bool boundaries = false;
 
     static struct option long_options[] = {
+        {"boundaries", no_argument, NULL, 'b'},
         {"verbose", no_argument, NULL, 'v'},
         {"help",    no_argument, NULL, 'h'},
         {NULL,      0,           NULL,  0 }
@@ -922,11 +1099,15 @@ int main(int argc, char *argv[])
     int opt;
     while ((opt = getopt_long(argc, argv, "vh", long_options, NULL)) != -1) {
         switch (opt) {
+        case 'b': boundaries = true; break;
         case 'v': verbose = true; break;
         case 'h': print_usage(argv[0]); return 0;
         default:  print_usage(argv[0]); return 2;
         }
     }
+
+    if (boundaries)
+        return run_boundaries(argc - optind, argv + optind, verbose);
 
     if (optind >= argc) {
         fprintf(stderr, "Error: No input file specified.\n\n");
