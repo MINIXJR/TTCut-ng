@@ -994,6 +994,17 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
   `audio_0_corrupt_ranges=236-236`, seitdem kein Feld. CRC-Fehler sind davon
   nach dem Code nicht betroffen (nicht gemessen).
 
+- **Analysieren: `ttcut-demux` in Python neu schreiben?** (Auftrag des
+  Anwenders 2026-12-04; nichts entschieden, nichts begonnen.) Heute ein
+  Bash-Skript mit 2665 Zeilen und 64 `awk`-Aufrufen; die Rechenarbeit
+  (Slot-Regel mit Brüchen, Paketlisten) steckt in `awk`. Bekannte Fallen
+  daraus: Dezimalstellen statt Brüchen driften um einen Tonframe in 23 min,
+  `mawk` unter deutschem Komma, Dateiname als Python-Quelltext in
+  `trailing_null_bytes`. python3 ist schon Paketabhängigkeit. Zu klären:
+  ganz oder nur die rechnenden Teile, wie die gemessenen Sonderfälle
+  erhalten bleiben (Vorher/Nachher über den ganzen Korpus, die
+  `gate_demux_*`-Gates), Aufwand.
+
 - **Qualitäts-Fahrplan**: Reihenfolge der Qualitätsarbeit (Gate-Läufer →
   Karten der unkartierten Hauptfunktionen → Audit nach Karte) mit Stand und
   Regeln in [docs/quality-roadmap.md](docs/quality-roadmap.md).
