@@ -321,17 +321,30 @@ DF=$(echo "$OUT" | grep -oP '^dropped_frames=\K[0-9]+')
 # --- Check 18: Demux-Integration: defect_slice.ts -> repariertes MP2 +
 #     .info-Felder (Aufruf-Syntax verifiziert: `ttcut-demux <input> [outdir]`,
 #     kein `-o`-Flag)
-SLICE=/usr/local/src/CLAUDE_TMP/TTCut-ng/audiobug/defect_slice.ts
+# The slice: 12 MB of the RTLZWEI corpus recording
+# (MPEG2_SD576i25_aspect-switch-4-3-to-16-9_MP2-deu_RTLZWEI, 00001.ts, from
+# byte 118796260, 11999852 bytes). It holds one MP2 packet of 468 junk bytes
+# + a 576-byte frame. Broadcast material: kept with the fixtures, not in the
+# repository. Since the slot rule that packet is handled by ttcut-audiofix -p
+# (frame kept, packet reported) at picture 240: its PTS 41075.140489 s lies
+# 240 pictures behind frame 0 (41065.534933 s), with no picture hole between
+# (counted 2026-12-04). Before the slot rule the sanitizer named 236 - a
+# time in the ES of that day, whose head was cut differently.
+SLICE="$TTCUT_SAMPLES/audiofix_defect_slice.ts"
 DEMUXOUT="$WORK/demux_slice"
 rm -rf "$DEMUXOUT"; mkdir -p "$DEMUXOUT"
-PATH="$ROOT/tools/ttcut-audiofix:$PATH" \
-    "$ROOT/tools/ttcut-demux/ttcut-demux" "$SLICE" "$DEMUXOUT" >"$WORK/demux_slice.log" 2>&1
-INFO=$(ls "$DEMUXOUT"/*.info 2>/dev/null | head -1)
-MP2OUT=$(ls "$DEMUXOUT"/*.mp2 2>/dev/null | head -1)
-CR=$(grep -oP '^audio_0_corrupt_ranges=\K.*' "$INFO" 2>/dev/null || true)
-"$TOOL" -a "$MP2OUT" >/dev/null; RC=$?
-if [ -n "$CR" ] && [ "$RC" -eq 0 ]; then ok "demux integration (ranges=$CR, ES sauber)"
-else bad "demux integration (ranges='$CR' es_rc=$RC)"; fi
+if [ -s "$SLICE" ]; then
+    PATH="$ROOT/tools/ttcut-audiofix:$ROOT/tools/ttcut-pts-analyze:$PATH" \
+        "$ROOT/tools/ttcut-demux/ttcut-demux" "$SLICE" "$DEMUXOUT" >"$WORK/demux_slice.log" 2>&1
+    INFO=$(ls "$DEMUXOUT"/*.info 2>/dev/null | head -1)
+    MP2OUT=$(ls "$DEMUXOUT"/*.mp2 2>/dev/null | head -1)
+    CR=$(grep -oP '^audio_0_corrupt_ranges=\K.*' "$INFO" 2>/dev/null || true)
+    "$TOOL" -a "$MP2OUT" >/dev/null; RC=$?
+    if [ "$CR" = "240-240" ] && [ "$RC" -eq 0 ]; then ok "demux integration (ranges=$CR, ES sauber)"
+    else bad "demux integration (ranges='$CR' want 240-240, es_rc=$RC)"; fi
+else
+    bad "demux integration: fixture $SLICE missing (cut it from the RTLZWEI recording, see above)"
+fi
 
 # --- Check 19: Clean-Baseline — unbeschaedigte Aufnahme, ein Lauf MIT
 #     audiofix im PATH, ein Lauf OHNE -> Audio-ES byte-identisch, und die

@@ -990,18 +990,6 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
 
 ## Entwicklungs-Workflow
 
-- **`gate_audiofix.sh` Check 18 („demux integration“): Testdatei fehlt, und
-  dahinter ein Fehler in `ttcut-demux`** (gefunden 2026-11-21, untersucht
-  2026-11-30). Die Testdatei war ein Ausschnitt der RTLZWEI-Aufnahme im
-  Korpus; 12 MB um die Störstelle (ab Byte 118796260, 11999852 Byte) enthalten
-  dieselben 468 Müll-Bytes. Auch damit meldet der Check FAIL: seit der
-  Slot-Regel (`9b32909d`) wird ein Tonpaket, das kein ganzer Frame ist, schon
-  beim Platzieren zu Stille, `ttcut-audiofix -a` findet danach nichts mehr,
-  `audio_N_corrupt_ranges` und damit der Marker „Ton-Datenfehler“ fehlen.
-  Gemessen am selben Ausschnitt: vor der Slot-Regel
-  `audio_0_corrupt_ranges=236-236`, seitdem kein Feld. CRC-Fehler sind davon
-  nach dem Code nicht betroffen (nicht gemessen).
-
 - **Analysieren: `ttcut-demux` in Python neu schreiben?** (Auftrag des
   Anwenders 2026-12-04; nichts entschieden, nichts begonnen.) Heute ein
   Bash-Skript mit 2665 Zeilen und 64 `awk`-Aufrufen; die Rechenarbeit
@@ -1128,6 +1116,14 @@ v1 (Scanner + Reparatur-Dialog + Schnittpfad, siehe CHANGELOG v0.82.0).
     weiterhin von Hand bzw. per Skript gebaut werden.
 
 ## Known Limitations
+
+- **E-AC3 mit abhängigem Teilstrom (7.1): Tonpakete könnten als beschädigt
+  gemeldet werden** (aus dem Code gelesen 2026-12-04, nicht gemessen).
+  `ttcut-audiofix -p` erwartet je Tonpaket genau einen Frame; ein Paket mit
+  unabhängigem und abhängigem E-AC3-Frame würde als „Frame + Müll“ gelesen,
+  nur der erste Frame behalten und das Paket in `audio_N_corrupt_ranges`
+  gemeldet. Der Korpus hat nur E-AC3 2.0. Zu prüfen mit einer 7.1-Aufnahme:
+  Paketaufbau laut ffprobe, dann ob `-p` beide Frames behalten muss.
 
 - **Cancelling a cut: what it reaches, and the one place it does not.**
   Since `feature/cut-abort` (2026-08-10) Cancel — and the progress dialog's

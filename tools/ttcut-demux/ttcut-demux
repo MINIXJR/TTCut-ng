@@ -542,6 +542,23 @@ stats_value() {
     grep -oE "(^| )$2=[^ ]*" "$1" 2>/dev/null | head -1 | cut -d= -f2
 }
 
+# damage_inside_groups LIST GROUPS NPKT
+# LIST = "PKT@MS:BYTES,..." of ttcut-audiofix -p (rescued_packets,
+# silenced_packets). Prints it without the entries at a source group edge:
+# the first packet of a group, its last one (next group's first - 1) and
+# the last packet of the track (NPKT - 1). A recording - and a group that is
+# not read through - starts and ends mid-frame; that partial packet is no
+# damage. GROUPS = one line per group, the index of its first packet.
+damage_inside_groups() {
+    local list=$1 groups=$2 npkt=$3
+    [ -n "$list" ] || return 0
+    echo "$list" | tr ',' '\n' | LC_ALL=C awk -F@ -v groups="$groups" -v npkt="$npkt" '
+        BEGIN { edge[npkt - 1] = 1
+                while ((getline g < groups) > 0) { edge[g + 0] = 1; if (g > 0) edge[g - 1] = 1 } }
+        NF == 2 && !(($1 + 0) in edge) { out = out (out ? "," : "") $0 }
+        END { if (out != "") print out }'
+}
+
 # audiofix_ranges_to_video_frames JUNK_CSV CRC_CSV FPS
 # Takes "IDX@MS:BYTES,..." (junk_regions) and "IDX@MS-IDX@MS,..." or
 # "IDX@MS,..." (crc_bad_frames — a single bad frame prints without the
@@ -588,6 +605,22 @@ audiofix_report() {
         info "  $name: structure OK (trimmed $edge_bytes bytes of partial frame at the recording edges)"
     elif [ "$edge_bytes" -gt 0 ]; then
         info "  $name: trimmed $edge_bytes bytes of partial frame at the recording edges"
+    fi
+}
+
+# place_report NAME RESCUED SILENCED FPS
+# The log lines for the damaged packets ttcut-audiofix -p found inside the
+# recording ("PKT@MS:BYTES,..." each, group edges already left out): one
+# line for the packets whose whole frame was kept (the junk dropped), one
+# for those without a whole frame, whose slot holds silence.
+place_report() {
+    local name="$1" rescued="$2" silenced="$3" fps="$4" bytes
+    if [ -n "$rescued" ]; then
+        bytes=$(echo "$rescued" | tr ',' '\n' | grep -oP ':\K[0-9]+' | awk '{s+=$1} END{print s+0}')
+        warn "  $name: damaged packet(s), frame kept ($bytes bytes junk) at video frame(s) $(format_ranges_hms "$(audiofix_ranges_to_video_frames "$rescued" "" "$fps")" "$fps")"
+    fi
+    if [ -n "$silenced" ]; then
+        warn "  $name: damaged packet(s) without a whole frame, silence, at video frame(s) $(format_ranges_hms "$(audiofix_ranges_to_video_frames "$silenced" "" "$fps")" "$fps")"
     fi
 }
 
@@ -1592,9 +1625,15 @@ if $ES_MODE; then
     SLOT_AUDIO_MAP=""                             # "streamindex:track ..." for the splitter
     for i in "${!AUDIO_STREAMS[@]}"; do
         : > "$SLOT_DIR/a$i.pkt"                   # "pts size" per audio packet
+        : > "$SLOT_DIR/a$i.groups"                # first packet index of each source group
         SLOT_AUDIO_MAP="$SLOT_AUDIO_MAP ${AUDIO_STREAMS[$i]%%:*}:$i"
     done
     for seg in "${SLOT_SEGMENTS[@]}"; do
+        # where each group starts in the packet list: damage_inside_groups
+        # leaves the partial packets at its edges out of the damage report
+        for i in "${!AUDIO_STREAMS[@]}"; do
+            wc -l < "$SLOT_DIR/a$i.pkt" >> "$SLOT_DIR/a$i.groups"
+        done
         ffprobe -v error -show_entries packet=stream_index,pts_time,size,flags -of csv=p=0 "$seg" 2>/dev/null \
         | LC_ALL=C awk -F, -v vidx="$VIDEO_STREAM" -v amap="$SLOT_AUDIO_MAP" -v dir="$SLOT_DIR" '
             BEGIN { n = split(amap, m, " ")
@@ -1626,6 +1665,7 @@ if $ES_MODE; then
     SLOT_RUNS=$(awk 'END { print (NR > 0) ? $1 + 1 : 0 }' "$SLOTS_FILE")
 
     declare -A TRACK_SILENCE_MS TRACK_REMOVED_MS TRACK_HEAD_MS TRACK_START_OFFSET_MS SLOT_TRACK_OF_PID
+    declare -A PLACE_RESCUED PLACE_SILENCED      # damaged packets inside the groups, "PKT@MS:BYTES,.."
     AUDIO_SILENCE_POS_FILE="$SLOT_DIR/silence.pos"   # "slot_time_s n" of every track, for audio_gap_frames
     : > "$AUDIO_SILENCE_POS_FILE"
     SLOT_TRACKS_PLACED=0
@@ -1694,23 +1734,34 @@ if $ES_MODE; then
         S_SILENCE=$(stats_value "$ST" silence);      S_HEAD=$(stats_value "$ST" head_dropped)
         S_TAIL_DROPPED=$(stats_value "$ST" tail_dropped); S_TAIL_SILENCE=$(stats_value "$ST" tail_silence)
         S_FIRST_PTS=$(stats_value "$ST" first_kept_pts); S_OFFSET=$(stats_value "$ST" start_offset_ms)
-        S_REPLACED=$(stats_value "$SLOT_DIR/a$i.asm" replaced); S_SHORT=$(stats_value "$SLOT_DIR/a$i.asm" short)
-        S_TAIL_BYTES=$(stats_value "$SLOT_DIR/a$i.asm" tail_bytes)
+        S_SHORT=$(stats_value "$SLOT_DIR/a$i.asm" short)
+        S_RESCUED=$(stats_value "$SLOT_DIR/a$i.asm" rescued)
+        # Damaged packets (ttcut-audiofix -p): a whole frame next to junk was
+        # copied (rescued), a packet without one became silence. Those at a
+        # group edge are partial frames, not damage; the rest goes to the
+        # sanitize step below, into the log and audio_N_corrupt_ranges.
+        N_PKT=$(grep -c . "$SLOT_DIR/a$i.pkt" || true)
+        PLACE_RESCUED[$i]=$(damage_inside_groups "$(stats_value "$SLOT_DIR/a$i.asm" rescued_packets)" "$SLOT_DIR/a$i.groups" "$N_PKT")
+        PLACE_SILENCED[$i]=$(damage_inside_groups "$(stats_value "$SLOT_DIR/a$i.asm" silenced_packets)" "$SLOT_DIR/a$i.groups" "$N_PKT")
+        N_SIL_ALL=$(stats_value "$SLOT_DIR/a$i.asm" silenced_packets | tr ',' '\n' | grep -c . || true)
+        N_SIL_IN=$(echo "${PLACE_SILENCED[$i]}" | tr ',' '\n' | grep -c . || true)
         FD_MS=$(cat "$SLOT_DIR/a$i.fd_ms")
         TRACK_HEAD_MS[$i]=$(frames_ms "$S_HEAD")
         TRACK_REMOVED_MS[$i]=$(frames_ms "$S_DROPPED")
         TRACK_SILENCE_MS[$i]=$(frames_ms "$S_SILENCE")
         cat "$SLOT_DIR/a$i.sil" >> "$AUDIO_SILENCE_POS_FILE"
-        info "  $(basename "$AF"): $S_KEPT frames kept; head -$S_HEAD (${TRACK_HEAD_MS[$i]} ms), in picture holes -$S_DROPPED (${TRACK_REMOVED_MS[$i]} ms), behind the last picture -$S_TAIL_DROPPED; silence +$S_SILENCE (${TRACK_SILENCE_MS[$i]} ms, of which tail $S_TAIL_SILENCE)"
-        if [ "$((S_REPLACED + S_SHORT))" -gt 0 ] || [ "${S_TAIL_BYTES:-0}" -gt 0 ]; then
-            info "    $((S_REPLACED + S_SHORT)) packet(s) were no whole frame (partial frame at a recording edge, or damage) - their slots hold silence"
+        info "  $(basename "$AF"): $((S_KEPT + ${S_RESCUED:-0})) frames kept; head -$S_HEAD (${TRACK_HEAD_MS[$i]} ms), in picture holes -$S_DROPPED (${TRACK_REMOVED_MS[$i]} ms), behind the last picture -$S_TAIL_DROPPED; silence +$S_SILENCE (${TRACK_SILENCE_MS[$i]} ms, of which tail $S_TAIL_SILENCE)"
+        N_EDGE=$(( N_SIL_ALL - N_SIL_IN + S_SHORT ))
+        if [ "$N_EDGE" -gt 0 ]; then
+            info "    $N_EDGE packet(s) at a file group edge were no whole frame (partial frame) - their slots hold silence"
         fi
 
         # Start offset = the remainder below one frame between the first kept
         # frame and its slot. Written only when the finished file proves the
-        # plan: the first frame ttcut-audiofix COPIED (a partial first packet
-        # is replaced by silence and proves nothing) must be the source
-        # packet with that index and PTS - same MD5.
+        # plan: the first frame ttcut-audiofix COPIED as its whole packet (a
+        # partial first packet is replaced by silence, a damaged one has its
+        # frame rescued without the junk - neither proves anything) must be
+        # the source packet with that index and PTS - same MD5.
         COPY_PKT=$(stats_value "$SLOT_DIR/a$i.asm" first_copy_packet)
         COPY_OFF=$(stats_value "$SLOT_DIR/a$i.asm" first_copy_offset)
         if [ -n "$S_FIRST_PTS" ]; then
@@ -1830,44 +1881,57 @@ if $ES_MODE; then
         for i in "${!AUDIO_FILES[@]}"; do
             AF="${AUDIO_FILES[$i]}"
             case "$AF" in *.mp2|*.ac3|*.eac3) ;; *) continue ;; esac
+            # Damaged packets the placement found inside the recording
+            # (ttcut-audiofix -p in the slot rule): their junk is gone before
+            # this walk, so it cannot see them. Positions are positions in
+            # the placed ES as here; they are reported together.
+            PLACE_ALL="${PLACE_RESCUED[$i]:-}"
+            [ -n "${PLACE_SILENCED[$i]:-}" ] && PLACE_ALL="${PLACE_ALL:+$PLACE_ALL,}${PLACE_SILENCED[$i]}"
+            PLACEB=$(echo "$PLACE_ALL" | tr ',' '\n' | grep -oP ':\K[0-9]+' | awk '{s+=$1} END{print s+0}')
+            place_report "$(basename "$AF")" "${PLACE_RESCUED[$i]:-}" "${PLACE_SILENCED[$i]:-}" "$FRAME_RATE_DEC"
+            JUNK=""; CRCB=""; MIDB=0; EDGEB=0
             set +e
             AFIX_OUT=$(ttcut-audiofix -a "$AF" 2>/dev/null)
             AFIX_RC=$?
             set -e
             if [ "$AFIX_RC" -eq 0 ]; then
                 info "  $(basename "$AF"): structure OK"
-                continue
             elif [ "$AFIX_RC" -ge 2 ]; then
                 warn "  $(basename "$AF"): ttcut-audiofix analyze failed (rc=$AFIX_RC), leaving untouched"
-                continue
-            fi
-            TEMP_FIXED="${AF}.sanitized"
-            set +e
-            ttcut-audiofix -f "$AF" "$TEMP_FIXED" >/dev/null 2>&1
-            FIX_RC=$?
-            set -e
-            if [ "$FIX_RC" -le 1 ] && [ -s "$TEMP_FIXED" ]; then
-                mv "$TEMP_FIXED" "$AF"
-                JUNK=$(echo "$AFIX_OUT" | grep -oP '^junk_regions=\K.*' || true)
-                CRCB=$(echo "$AFIX_OUT" | grep -oP '^crc_bad_frames=\K.*' || true)
-                # A recording starts and ends mid-frame; ttcut-audiofix
-                # reports those two partial frames as edge_junk_bytes rather
-                # than in junk_regions. They are removed like any junk (that
-                # is why they count towards the byte total below), but they
-                # are not damage and must not reach audio_N_corrupt_ranges -
-                # otherwise TTCut-ng puts a "Ton-Datenfehler" marker on every single
-                # recording. Empty when an older ttcut-audiofix is in PATH,
-                # which then behaves exactly as before.
-                EDGEB=$(echo "$AFIX_OUT" | grep -oP '^edge_junk_bytes=\K[0-9]+' || echo 0)
-                MIDB=$(echo "$JUNK" | tr ',' '\n' | grep -oP ':\K[0-9]+' | awk '{s+=$1} END{print s+0}')
-                AUDIOFIX_JUNK_BYTES[$i]=$(( MIDB + ${EDGEB:-0} ))
-                AUDIOFIX_DROPPED[$i]=$(echo "$AFIX_OUT" | grep -oP '^dropped_frames=\K[0-9]+' || echo 0)
-                # ms positions (junk + CRC) -> video frames, clustered (<=2s)
-                AUDIOFIX_CORRUPT_RANGES[$i]=$(audiofix_ranges_to_video_frames "$JUNK" "$CRCB" "$FRAME_RATE_DEC")
-                audiofix_report "$(basename "$AF")" "$JUNK" "$CRCB" "$MIDB" "${EDGEB:-0}" "$FRAME_RATE_DEC"
             else
-                rm -f "$TEMP_FIXED"
-                warn "  $(basename "$AF"): sanitize failed (rc=$FIX_RC), leaving untouched"
+                TEMP_FIXED="${AF}.sanitized"
+                set +e
+                ttcut-audiofix -f "$AF" "$TEMP_FIXED" >/dev/null 2>&1
+                FIX_RC=$?
+                set -e
+                if [ "$FIX_RC" -le 1 ] && [ -s "$TEMP_FIXED" ]; then
+                    mv "$TEMP_FIXED" "$AF"
+                    JUNK=$(echo "$AFIX_OUT" | grep -oP '^junk_regions=\K.*' || true)
+                    CRCB=$(echo "$AFIX_OUT" | grep -oP '^crc_bad_frames=\K.*' || true)
+                    # A recording starts and ends mid-frame; ttcut-audiofix
+                    # reports those two partial frames as edge_junk_bytes rather
+                    # than in junk_regions. They are removed like any junk (that
+                    # is why they count towards the byte total below), but they
+                    # are not damage and must not reach audio_N_corrupt_ranges -
+                    # otherwise TTCut-ng puts a "Ton-Datenfehler" marker on every single
+                    # recording. Empty when an older ttcut-audiofix is in PATH,
+                    # which then behaves exactly as before.
+                    EDGEB=$(echo "$AFIX_OUT" | grep -oP '^edge_junk_bytes=\K[0-9]+' || echo 0)
+                    MIDB=$(echo "$JUNK" | tr ',' '\n' | grep -oP ':\K[0-9]+' | awk '{s+=$1} END{print s+0}')
+                    AUDIOFIX_DROPPED[$i]=$(echo "$AFIX_OUT" | grep -oP '^dropped_frames=\K[0-9]+' || echo 0)
+                    audiofix_report "$(basename "$AF")" "$JUNK" "$CRCB" "$MIDB" "${EDGEB:-0}" "$FRAME_RATE_DEC"
+                else
+                    rm -f "$TEMP_FIXED"
+                    JUNK=""; CRCB=""
+                    warn "  $(basename "$AF"): sanitize failed (rc=$FIX_RC), leaving untouched"
+                fi
+            fi
+            AUDIOFIX_JUNK_BYTES[$i]=$(( MIDB + ${EDGEB:-0} + PLACEB ))
+            # ms positions (junk + CRC + damaged packets) -> video frames,
+            # clustered (<=2s)
+            if [ -n "$JUNK$CRCB$PLACE_ALL" ]; then
+                AUDIOFIX_CORRUPT_RANGES[$i]=$(audiofix_ranges_to_video_frames \
+                    "$JUNK${JUNK:+${PLACE_ALL:+,}}$PLACE_ALL" "$CRCB" "$FRAME_RATE_DEC")
             fi
         done
         echo ""

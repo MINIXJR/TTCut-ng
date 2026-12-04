@@ -779,6 +779,46 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### ttcut-demux
 
+- **Beschädigte Tonpakete seit der Slot-Regel nicht mehr gemeldet
+  (Befund B, `gate_audiofix.sh` Check 18)** → **ERLEDIGT (2026-12-04)**,
+  Zweig `feature/audio-damaged-packets`.
+  - Anlass: Check 18 meldete FAIL, die Testdatei fehlte. Seit der Slot-Regel
+    (`9b32909d`) wurde ein Tonpaket, das kein genau ein Frame ist, beim
+    Platzieren zu Stille; `ttcut-audiofix -a` fand danach nichts mehr,
+    `audio_N_corrupt_ranges` und der Marker „Ton-Datenfehler“ fehlten.
+  - Gemessen am Korpus (26 Aufnahmen, master `7c9a6643`, Spur-Mitschnitt in
+    `-p`): 870 ersetzte Pakete — 577 Müll + ein ganzer Frame am Ende (575
+    CRC ok), 228 ein ganzer Frame am Anfang + Müll (225 CRC falsch, AC3,
+    beide Rookie-Aufnahmen), 65 ohne ganzen Frame (meist Spur-/Gruppenränder);
+    nie zwei ganze Frames.
+  - Entscheid des Anwenders: Frame erhalten und melden. `ttcut-audiofix -p`
+    behält den ganzen Frame eines beschädigten Pakets in seinem Slot und
+    listet das Paket (`rescued_packets`, ohne Frame `silenced_packets`,
+    `PKT@MS:BYTES`); `ttcut-demux` meldet nur Pakete innerhalb einer
+    Dateigruppe (erstes und letztes Paket einer Gruppe sind angeschnittene
+    Frames) als `audio_N_corrupt_ranges`.
+  - Check 18 bekam einen eigenen Ausschnitt
+    (`$TTCUT_SAMPLES/audiofix_defect_slice.ts`, RTLZWEI ab Byte 118796260,
+    11999852 Byte) und erwartet `240-240`, nicht mehr `236-236`: Paket-PTS
+    41075,140489 s, Bild 0 bei 41065,534933 s, 241 Bilder ohne Lücke → Slot
+    240. Die alte Zahl stammt aus der Zeit vor der Slot-Regel.
+  - Korpus vorher/nachher: Video überall gleich; Tonspuren und
+    `corrupt_ranges` neu nur in Rookie 07x11 und 07x12 (Spuren 0–3), Babylon
+    Berlin 05x06 (0, 2, 3), Comedy Central AV-async (0, 1), RTLZWEI
+    (`7081-7081` = Paket 11834). ServusTV: Paket 0 (Gruppenrand) jetzt als
+    Frame statt Stille, ohne Meldung.
+  - Dabei gefunden und behoben (`d05e3d06`): ein geretteter erster Frame
+    galt als „erster kopierter Frame“, die MD5-Probe gegen das Quellpaket
+    schlug fehl, ServusTV verlor `audio_0/1_start_offset_ms=6` und
+    `av_offset_ms=6`. Gates: `audiofix_assemble` „first packet rescued“,
+    `demux_damaged_packets` „head“ (rot mit dem Binary davor).
+  - Gates: `audiofix_assemble`, `demux_damaged_packets` (neu, erzeugtes
+    Material mit `tools/diag/ts_pes_junk.py`), `gate_audiofix.sh` Check 18.
+  - Belege: `$TTCUT_EVIDENCE/audio-damaged-packets-2026-12-04/` (measure/,
+    before/, after/, servus-d05e3d06/, README, SHA256SUMS).
+  - Offen geblieben: E-AC3 mit abhängigem Teilstrom, siehe `TODO.md`
+    (Known Limitations).
+
 - **ffprobe 9.1: `audio_N_start_offset_ms` nicht mehr geschrieben** →
   **ERLEDIGT (2026-11-21)**, Zweig `fix/ffprobe-csv-trailing-comma`.
   - Anlass: ffmpeg/libav 9.0.2-dmo5 → 9.1-dmo1 (apt, 2026-11-21 16:00:53).
