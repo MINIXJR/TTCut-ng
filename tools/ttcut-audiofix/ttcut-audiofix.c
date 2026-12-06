@@ -608,16 +608,25 @@ static void print_report(const codec_ops_t *ops, const walk_stats_t *st)
  *           slot - and every slot after it - stays where the plan put it
  *   d SIZE  skip SIZE input bytes (a frame without a picture)
  *   s N     write N silence frames (slots without a frame)
+ *   g N     as s N, for the gap directly behind a damaged packet: when the
+ *           k op before it rescued a frame with junk only in front of it,
+ *           that frame is written behind the N silence frames - the junk
+ *           stands for the lost time (measured 2026-12-05 against the
+ *           sender's PTS: 110 of 133 such frames belong there, 9 on the
+ *           packet's own slot). The report keeps the packet's own slot.
  * Silence frame: for MP2 built from the header of the neighbouring real
  * frame (mp2_make_silence), otherwise the first valid frame of the silence
  * file. A k op that runs past the input end writes a silence frame too
  * (counted as short); input bytes behind the last op are not copied
  * (tail_bytes).
- * Damaged packets, measured 2026-12-04 on the corpus (870): 577 junk + one
- * whole frame at the end, 228 one whole frame at the start + junk, 65
- * without a whole frame, never two. Before the slot rule the sanitizer kept
- * such a frame; the CRC is not checked here, as for every copied frame -
- * the sanitizer that runs on the placed track reports a bad one. */
+ * Damaged packets, measured 2026-12-04 on the corpus (870, classified by
+ * the first frame header that fit): 577 junk + one whole frame at the end,
+ * 228 one whole frame at the start + junk, 65 without a whole frame. Which
+ * frame is rescued is find_whole_frame's choice (the frame ending at the
+ * packet end with its CRC ok first). Before the slot rule the sanitizer
+ * kept such a frame. A rescued frame with a bad CRC is copied when no
+ * candidate has a good one; the sanitizer that runs on the placed track
+ * reports it. */
 /* first_copy_*: where the first frame that was COPIED as its whole packet
  * (not replaced, not rescued) comes from - its packet index, i.e. the number
  * of k and d ops before it - and the byte offset it was written to; packet
@@ -675,23 +684,45 @@ static void record_damage(asm_damage_t **list, size_t *n, uint64_t pkt, uint64_t
     d->pkt = pkt; d->ms = ms; d->bytes = bytes;
 }
 
-/* The whole frame inside a damaged packet [p, p+n): the first offset at
- * which a frame parses and lies wholly inside the packet. ref = the last
- * copied frame, NULL before the first one: a frame whose fixed parameters
- * differ from it (sample rate, MPEG layer/version - the sanitizer's resync
- * rule) is a header pattern in the junk, not a frame of this track.
+/* The whole frame inside a damaged packet [p, p+n). Candidates are the
+ * offsets at which a frame parses and lies wholly inside the packet. ref =
+ * the last copied frame, NULL before the first one: a frame whose fixed
+ * parameters differ from it (sample rate, MPEG layer/version - the
+ * sanitizer's resync rule) is a header pattern in the junk, not a frame of
+ * this track. Of the candidates it takes
+ *   1. one that ends at the packet end with its CRC ok (or without a CRC):
+ *      the parser ended the packet at the next frame's sync, so that frame
+ *      lies between two syncs. Lost TS packets inside a frame leave its
+ *      header and first bytes in front of the whole next frame, and the
+ *      header claims a size that runs into that frame (design part 4,
+ *      2026-12-05: 90 MP2 + 42 AC3 corpus packets with a header at the
+ *      start and a frame at the end; Rookie 07x11 AC3: 27 CRC-bad frames
+ *      in the placed track before, 13 after, none new);
+ *   2. else the first one with its CRC ok;
+ *   3. else the first one (a frame with a damaged body; the sanitizer that
+ *      runs on the placed track reports its CRC).
  * Returns the frame size and sets *at, 0 = no whole frame. */
 static ssize_t find_whole_frame(const codec_ops_t *ops, const uint8_t *p, size_t n,
                                 const frame_info_t *ref, size_t *at, frame_info_t *out)
 {
+    ssize_t first = 0, first_crc = 0;
+    size_t first_at = 0, first_crc_at = 0;
+    frame_info_t first_fi, first_crc_fi, fi;
     for (size_t q = 0; q + 4 <= n; q++) {
-        ssize_t fs = ops->parse_frame(p + q, n - q, out);
-        if (fs > 0 && (size_t)fs <= n - q && (!ref || ops->params_plausible(ref, out))) {
-            *at = q;
+        ssize_t fs = ops->parse_frame(p + q, n - q, &fi);
+        if (fs <= 0 || (size_t)fs > n - q || (ref && !ops->params_plausible(ref, &fi)))
+            continue;
+        bool crc_ok = ops->check_crc(p + q, (size_t)fs, &fi);
+        if (crc_ok && q + (size_t)fs == n) {
+            *at = q; *out = fi;
             return fs;
         }
+        if (first == 0) { first = fs; first_at = q; first_fi = fi; }
+        if (crc_ok && first_crc == 0) { first_crc = fs; first_crc_at = q; first_crc_fi = fi; }
     }
-    return 0;
+    if (first_crc > 0) { *at = first_crc_at; *out = first_crc_fi; return first_crc; }
+    if (first > 0)     { *at = first_at; *out = first_fi; }
+    return first;
 }
 
 /* Writes one silence frame for the input position pos, adds its size to
@@ -754,8 +785,30 @@ static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
     sl.file_frame = sil;
     sl.file_len   = sil_len;
     st->first_copy_packet = -1;
+    /* A frame rescued from behind junk waits for the next op: a g op puts
+     * its silence in front of it. */
+    const uint8_t *held = NULL;
+    size_t held_len = 0;
+    frame_info_t held_fi;
+#define FLUSH_HELD() do {                                                   \
+        if (held) {                                                         \
+            if (fwrite(held, 1, held_len, sink) != held_len) return 2;      \
+            out_bytes += held_len;                                          \
+            clk.samples += held_fi.samples;                                 \
+            if (clk.rate == 0) clk.rate = held_fi.samplerate;               \
+            last_kept = held; last_fi = held_fi; held = NULL;               \
+        }                                                                   \
+    } while (0)
     while ((nread = fscanf(plan, " %c %llu", &op, &arg)) == 2) {
         bool fits = arg <= in_len - pos;
+        if (op == 'g') {
+            for (unsigned long long i = 0; i < arg; i++)
+                if (!write_silence(ops, in, in_len, pos, held ? held : last_kept, &sl, sink, &out_bytes, &clk)) return 2;
+            st->silence += arg;
+            FLUSH_HELD();
+            continue;
+        }
+        FLUSH_HELD();
         if (op == 'k') {
             bool valid = fits
                       && ops->parse_frame(in + pos, in_len - pos, &fi) == (ssize_t)arg;
@@ -768,6 +821,14 @@ static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
                 size_t flen = valid ? (size_t)arg : (size_t)whole;
                 if (!valid)
                     record_damage(&st->resc, &st->nresc, packets, clock_ms(&clk), (uint32_t)(arg - flen));
+                if (!valid && at > 0 && at + flen == (size_t)arg) {
+                    /* junk only in front: the frame may belong behind a gap */
+                    held = f; held_len = flen; held_fi = fi;
+                    st->rescued++;
+                    pos += (size_t)arg;
+                    packets++;
+                    continue;
+                }
                 if (fwrite(f, 1, flen, sink) != flen) return 2;
                 if (valid && st->first_copy_packet < 0) {
                     st->first_copy_packet = (long long)packets;
@@ -802,6 +863,8 @@ static int assemble(const codec_ops_t *ops, const uint8_t *in, size_t in_len,
             return 2;
         }
     }
+    FLUSH_HELD();
+#undef FLUSH_HELD
     if (nread != EOF) {   /* a line that is not "<op> <number>" */
         fprintf(stderr, "Error: malformed plan line after %llu ops\n",
                 (unsigned long long)(st->kept + st->rescued + st->dropped + st->replaced + st->shortk));
@@ -817,7 +880,7 @@ static void print_usage(const char *prog)
         "Usage: %s -a <file>          Analyze (report only)\n"
         "       %s -f <in> <out>      Fix (write sanitized copy)\n"
         "       %s -p <plan> -s <silence> <in> <out>\n"
-        "                             Assemble from a slot plan (k/d/s ops)\n"
+        "                             Assemble from a slot plan (k/d/s/g ops)\n"
         "\n"
         "Exit codes:\n"
         "  0  clean\n"

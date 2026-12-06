@@ -169,6 +169,87 @@ assert out[31*fs:] == src[31*fs:]
 EOF
 done
 
+# g N: N silence frames in the gap directly behind a damaged packet. A frame
+# rescued from behind junk (junk only in front of it) belongs at the end of
+# that gap - the junk stands for the lost time (corpus 2026-12-05, sender
+# PTS as truth: 110 of 133). It is written after the silence; every other
+# case is plain s. The report keeps MS of the packet's own slot.
+for kind in front back; do
+    mkdmg "g$kind" 30 "$kind" 100
+    sed -i '31a g 2' "$WORK/g$kind.plan"
+    "$BIN" -p "$WORK/g$kind.plan" -s "$WORK/sil.mp2" "$WORK/g$kind.mp2" "$WORK/og$kind.mp2" > "$WORK/sg$kind.txt" 2>&1
+    python3 - "$WORK" "$FS" "$N" "$kind" <<'EOF' && grep -q " silence=2 .* rescued=1 rescued_packets=30@720:100 silenced_packets=$" "$WORK/sg$kind.txt" \
+      && ok "g 2 behind junk $kind of a frame: frame $([ "$kind" = front ] && echo 'behind' || echo 'in front of') the gap, packet 30 listed at 720 ms" \
+      || bad "g 2, junk $kind: $(head -1 "$WORK/sg$kind.txt")"
+import sys
+w, fs, n, kind = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+src = open(f"{w}/src.mp2", "rb").read(); out = open(f"{w}/og{kind}.mp2", "rb").read()
+f = lambda d, i: d[i*fs:(i+1)*fs]
+sil = lambda fr: fr[:2] == b"\xff\xfd" and fr[4:] == bytes(fs - 4)
+assert len(out) == (n + 2) * fs, len(out)
+assert out[:30*fs] == src[:30*fs]
+if kind == "front":
+    assert sil(f(out, 30)) and sil(f(out, 31)) and f(out, 32) == f(src, 30), f(out, 30)[:8].hex()
+else:
+    assert f(out, 30) == f(src, 30) and sil(f(out, 31)) and sil(f(out, 32)), f(out, 30)[:8].hex()
+assert out[33*fs:] == src[31*fs:]
+EOF
+done
+{ for i in $(seq 1 31); do echo "k $FS"; done; echo "g 2"; for i in $(seq 32 "$N"); do echo "k $FS"; done; } > "$WORK/gvalid.plan"
+sed 's/^g 2$/s 2/' "$WORK/gvalid.plan" > "$WORK/svalid.plan"
+"$BIN" -p "$WORK/gvalid.plan" -s "$WORK/sil.mp2" "$WORK/src.mp2" "$WORK/ogvalid.mp2" > "$WORK/sgvalid.txt" 2>&1; GRC=$?
+"$BIN" -p "$WORK/svalid.plan" -s "$WORK/sil.mp2" "$WORK/src.mp2" "$WORK/osvalid.mp2" > /dev/null 2>&1
+[ "$GRC" = 0 ] && cmp -s "$WORK/ogvalid.mp2" "$WORK/osvalid.mp2" && ok "g behind a valid packet = s" || bad "g behind a valid packet: rc $GRC, $(head -1 "$WORK/sgvalid.txt")"
+"$BIN" 2>&1 | grep -q 'k/d/s/g' && ok "usage names the k/d/s/g ops" || bad "usage does not name k/d/s/g"
+
+# Which frame of a damaged packet is rescued (design part 4). Lost TS packets
+# inside a frame leave its intact header and first bytes, then the whole next
+# frame: the header at the start claims a size that runs into that frame. The
+# frame ending at the packet end (bounded by two syncs) is the whole one.
+# Sync damage (a whole frame, then one with a broken sync word) has none
+# ending there and keeps the frame at the start.
+# mkpair NAME EXT FS N PKT KIND: packet PKT = trunc: first 208 bytes of
+# frame PKT + frame PKT+1, sync: frame PKT + frame PKT+1 with byte 0 ^ 0x55;
+# frame PKT+1 is gone as a packet of its own; plan: k per packet, g 1 behind PKT.
+mkpair() {
+    python3 - "$WORK" "$@" <<'EOF'
+import sys
+w, name, ext, fs, n, pkt, kind = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), sys.argv[7]
+src = open(f"{w}/src.{ext}", "rb").read()
+fr = [src[i*fs:(i+1)*fs] for i in range(n)]
+nxt = bytearray(fr[pkt + 1])
+if kind == "sync": nxt[0] ^= 0x55
+p = (fr[pkt][:208] if kind == "trunc" else fr[pkt]) + bytes(nxt)
+pk = fr[:pkt] + [p] + fr[pkt+2:]
+open(f"{w}/{name}.{ext}", "wb").write(b"".join(pk))
+open(f"{w}/{name}.plan", "w").write("".join(f"k {len(x)}\n" + ("g 1\n" if i == pkt else "") for i, x in enumerate(pk)))
+EOF
+}
+# slots NAME EXT FS SILFILE A B: output slot A holds the silence (MP2: built,
+# all allocation zero; AC3: the first frame of SILFILE), slot B the source frame B
+slots() {
+    python3 - "$WORK" "$@" <<'EOF'
+import sys
+w, name, ext, fs, silf, a, b = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], int(sys.argv[6]), int(sys.argv[7])
+src = open(f"{w}/src.{ext}", "rb").read(); out = open(f"{w}/o{name}.{ext}", "rb").read()
+f = lambda d, i: d[i*fs:(i+1)*fs]
+sil = (lambda x: x[:2] == b"\xff\xfd" and x[4:] == bytes(fs - 4)) if ext == "mp2" else (lambda x: x == open(silf, "rb").read()[:fs])
+assert len(out) == len(src), (len(out), len(src))
+assert out[:min(a, b)*fs] == src[:min(a, b)*fs]
+assert sil(f(out, a)), ("slot", a, f(out, a)[:8].hex())
+assert f(out, b) == f(src, b), ("slot", b, f(out, b)[:8].hex())
+assert out[(max(a, b) + 1)*fs:] == src[(max(a, b) + 1)*fs:]
+EOF
+}
+mkpair ptrunc mp2 "$FS" "$N" 30 trunc
+"$BIN" -p "$WORK/ptrunc.plan" -s "$WORK/sil.mp2" "$WORK/ptrunc.mp2" "$WORK/optrunc.mp2" > "$WORK/sptrunc.txt" 2>&1
+slots ptrunc mp2 "$FS" "$WORK/sil.mp2" 30 31 && grep -q " silence=1 .* rescued=1 rescued_packets=30@720:208 " "$WORK/sptrunc.txt" \
+  && ok "MP2 truncated frame + whole frame, g 1: silence, then the whole frame" || bad "MP2 truncated + whole: $(head -1 "$WORK/sptrunc.txt")"
+mkpair psync mp2 "$FS" "$N" 30 sync
+"$BIN" -p "$WORK/psync.plan" -s "$WORK/sil.mp2" "$WORK/psync.mp2" "$WORK/opsync.mp2" > "$WORK/spsync.txt" 2>&1
+slots psync mp2 "$FS" "$WORK/sil.mp2" 31 30 && grep -q " silence=1 .* rescued=1 rescued_packets=30@720:$FS " "$WORK/spsync.txt" \
+  && ok "MP2 frame + frame with a broken sync word, g 1: the first frame, then silence" || bad "MP2 frame + broken sync: $(head -1 "$WORK/spsync.txt")"
+
 # AC3: the frame comes first, then junk, and the frame body is damaged (the
 # shape of 225 corpus packets). -p copies it without a CRC check; the
 # sanitizer that runs on the placed track reports it.
@@ -193,6 +274,12 @@ grep -q " rescued=1 rescued_packets=20@640:200 silenced_packets=$" "$WORK/sjac3.
   && grep -q "^crc_bad_frames=20@640$" "$WORK/ajac3.txt" \
   && ok "AC3 frame + junk, damaged body: frame copied, packet 20 listed, sanitizer reports CRC at frame 20" \
   || bad "AC3 frame + junk: $(head -1 "$WORK/sjac3.txt"); $(grep crc_bad "$WORK/ajac3.txt"); output equal to damaged source: $(cmp -s "$WORK/ojac3.ac3" "$WORK/flip.ac3" && echo yes || echo no)"
+# AC3 truncated frame + whole frame (design part 4): the truncated frame's
+# CRC fails, the whole frame behind it goes behind the gap.
+mkpair atrunc ac3 "$FA" "$NA" 20 trunc
+"$BIN" -p "$WORK/atrunc.plan" -s "$WORK/sil.ac3" "$WORK/atrunc.ac3" "$WORK/oatrunc.ac3" > "$WORK/satrunc.txt" 2>&1
+slots atrunc ac3 "$FA" "$WORK/sil.ac3" 20 21 && grep -q " silence=1 .* rescued=1 rescued_packets=20@640:208 " "$WORK/satrunc.txt" \
+  && ok "AC3 truncated frame + whole frame, g 1: silence, then the whole frame" || bad "AC3 truncated + whole: $(head -1 "$WORK/satrunc.txt")"
 
 # A track with CRC whose first frame is joint stereo and the rest stereo
 # (libtwolame, 128 kbit/s = 384 B frames): every built silence frame has
