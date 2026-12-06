@@ -14,6 +14,12 @@
 #          recording 2026-12-04)
 #   edges  the clean TS cut inside an audio PES at both ends: no field
 #   trunc  three files, boundary 2 not read through: no field
+#   sync   a broken MP2 and AC3 sync word: every frame on its clean slot, one
+#          silence slot each, start offsets equal (finding C)
+#   loss   two lost TS packets of the MP2 PID: silence only for the lost
+#          frames, every other frame on its clean slot - except the frame
+#          the loss cuts behind its intact header (see the case)
+#   old-audiofix  a ttcut-audiofix without the g op is refused at the start
 #   usage: tools/diag/gate_demux_damaged_packets.sh
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -140,6 +146,121 @@ if [ "$RC" = 0 ]; then
     grep -q 'corrupt_ranges' out-trunc/t.info && bad "trunc: $(grep corrupt_ranges out-trunc/t.info | tr '\n' ' ')" \
         || ok "trunc: boundary 2 stays split, its partial packets not reported"
 else bad "trunc: demux exit $RC: $(tail -1 demux-trunc.log)"; fi
+
+# sync / loss: damage that costs time (finding C, 2026-12-05). The parser
+# merges a frame with a broken sync word into its neighbour, and the PTS
+# ffmpeg guesses behind it run one frame early until the next real one;
+# lost TS packets leave junk + a whole frame. ttcut-demux takes the real
+# PTS (-fflags +nofillin) and anchors the guessed ones back from the next
+# real PTS; every frame must stay on its clean slot, silence only where
+# data is gone.
+# tsdmg MODE IN OUT PID FS: sync = XOR 0x55 on the first byte of the frame
+# at 50 % of the PID's ES; loss = the two TS packets (no PES start) of the
+# PID that carry the ES byte at 50 % and the next one become null packets.
+tsdmg() {
+    python3 - "$@" <<'EOF'
+import sys
+mode, src, dst, pid, fs = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4], 0), int(sys.argv[5])
+d = bytearray(open(src, 'rb').read())
+m = []; pk = []                      # ES byte -> file offset; per TS packet: (offset, pusi, es start)
+for o in range(0, len(d) - 187, 188):
+    p = d[o:o + 188]
+    if ((p[1] & 0x1f) << 8 | p[2]) != pid or not (p[3] >> 4) & 1: continue
+    i = 4 + ((1 + p[4]) if (p[3] >> 4) & 2 else 0)
+    if p[1] & 0x40: i += 9 + p[i + 8]
+    pk.append((o, bool(p[1] & 0x40), len(m))); m += range(o + i, o + 188)
+n = len(m) // fs; mid = (n // 2) * fs
+if mode == 'sync':
+    d[m[mid]] ^= 0x55
+else:
+    k = max(j for j, x in enumerate(pk) if x[2] <= mid)
+    while pk[k][1] or pk[k + 1][1]: k += 1
+    for j in (k, k + 1):
+        o = pk[j][0]; d[o:o + 188] = b'\x47\x1f\xff\x10' + b'\xff' * 184
+open(dst, 'wb').write(d)
+EOF
+}
+# frames FILE FS -> per-slot md5 list; silent FILE FS SLOT -> exit 0 when that frame decodes to silence
+frames() { python3 -c "import sys,hashlib; d=open(sys.argv[1],'rb').read(); fs=int(sys.argv[2]); [print(hashlib.md5(d[i:i+fs]).hexdigest()) for i in range(0, len(d) - fs + 1, fs)]" "$1" "$2"; }
+silent() {
+    # the frame twice: libav skips the first MP2 frame of a file
+    tail -c +$(( $3 * $2 + 1 )) "$1" | head -c "$2" > slot1.bin; cat slot1.bin slot1.bin > slot.bin
+    local mv; mv=$(ffmpeg -nostdin -v info -f "${4/mp2/mp3}" -i slot.bin -af volumedetect -f null - 2>&1 | grep -oP 'max_volume: \K[-0-9.inf]+')
+    [ "$mv" = "-inf" ] || awk -v v="$mv" 'BEGIN { exit !(v != "" && v <= -80) }'
+}
+# compare NAME TRACKFILE FS FMT -> "frames_clean frames_dmg differing silent_differing
+# non_silent_differing first_silent_slot non_silent_slots" (slots comma-separated, - = none)
+compare() {
+    frames "out-clean/$2" "$3" > c.md5; frames "out-$1/$2" "$3" > d.md5
+    local nd=0 ns=0 nn=0 i=0 fs=- nl=
+    while read -r a b; do
+        if [ "$a" != "$b" ]; then
+            nd=$((nd+1))
+            if silent "out-$1/$2" "$3" "$i" "$4"; then ns=$((ns+1)); [ "$fs" = - ] && fs=$i
+            else nn=$((nn+1)); nl="$nl${nl:+,}$i"; fi
+        fi
+        i=$((i+1))
+    done < <(paste -d' ' c.md5 d.md5)
+    echo "$(wc -l < c.md5) $(wc -l < d.md5) $nd $ns $nn $fs ${nl:--}"
+}
+# samehdr NAME TRACKFILE FS SLOT -> exit 0 when the slot's 4 header bytes equal the clean demux's
+samehdr() { cmp -s <(tail -c +$(( $4 * $3 + 1 )) "out-clean/$2" | head -c 4) <(tail -c +$(( $4 * $3 + 1 )) "out-$1/$2" | head -c 4); }
+offsets() { grep -E '^audio_[0-9]+_start_offset_ms=' "out-$1/t.info" | sort | tr '\n' ' '; }
+MP2F=$(basename "$(ls out-clean/t_*.mp2)"); AC3F=$(basename "$(ls out-clean/t_*.ac3)")
+AC3PID=$(ffprobe -v error -select_streams a:1 -show_entries stream=id -of csv=p=0 clean.ts)
+
+# sync
+tsdmg sync clean.ts sync1.ts "$MP2PID" 576 && tsdmg sync sync1.ts sync.ts "$AC3PID" 768
+SP=$(ffprobe -v error -fflags +nofillin -select_streams a:0 -show_entries packet=pts_time,size -of csv=p=0 sync.ts | tr -d ' ' | sed 's/,$//')
+SPI=$(echo "$SP" | grep -n ',1152$' | cut -d: -f1)
+if [ -n "$SPI" ] && [ "$(echo "$SPI" | wc -l)" = 1 ] && echo "$SP" | sed -n "$((SPI + 1))p" | grep -q '^N/A,'; then
+    demux sync sync.ts
+    if [ "$RC" = 0 ]; then
+        for t in "$MP2F 576 mp2" "$AC3F 768 ac3"; do
+            set -- $t; read -r nc ndm nd ns nn _ _ < <(compare sync "$1" "$2" "$3")
+            [ "$nc" = "$ndm" ] && [ "$nd" = 1 ] && [ "$ns" = 1 ] \
+                && ok "sync ($3): $nc frames, exactly one slot differs and it is silence" \
+                || bad "sync ($3): frames clean $nc damaged $ndm, differing $nd (silent $ns, not silent $nn)"
+        done
+        [ "$(offsets sync)" = "$(offsets clean)" ] && ok "sync: start offsets equal to the clean demux ($(offsets sync))" \
+            || bad "sync: start offsets '$(offsets sync)', clean '$(offsets clean)'"
+    else bad "sync: demux exit $RC: $(tail -1 demux-sync.log)"; fi
+else bad "sync: precondition, want one MP2 packet of 1152 bytes with N/A behind it: $(echo "$SP" | grep -v ',576$' | head -3 | tr '\n' ' ')"; fi
+
+# loss
+tsdmg loss clean.ts loss.ts "$MP2PID" 576
+LP=$(ffprobe -v error -fflags +nofillin -select_streams a:0 -show_entries packet=pts_time,size -of csv=p=0 loss.ts | tr -d ' ' | sed 's/,$//')
+L=$(echo "$LP" | awk -F, '$1 != "N/A" { if (have) { e = int(($1 - pp) / 0.024 + 0.5) - (NR - pn); if (e > 0) s += e } ; pp = $1; pn = NR; have = 1 } END { print s + 0 }')
+if [ "$L" -ge 1 ]; then
+    demux loss loss.ts
+    if [ "$RC" = 0 ]; then
+        # The lost bytes can begin inside the frame in front of the damaged
+        # packet: its header and size survive, its body is cut (measured
+        # 2026-12-05 on this material: slot 250 = header of frame 250, body
+        # mixed; the packet behind it = 208 bytes junk + whole frame 252).
+        # Without a CRC (this MP2 has none) nothing can tell that frame from
+        # a good one - it may differ, directly in front of the silence, with
+        # the clean header. Every other slot must equal the clean demux.
+        read -r nc ndm nd ns nn fsil nsl < <(compare loss "$MP2F" 576 mp2)
+        CUT_OK=0
+        if [ "$nn" = 0 ]; then CUT_OK=1
+        elif [ "$nn" = 1 ] && [ "$fsil" != - ] && [ "$nsl" = $((fsil - 1)) ] && samehdr loss "$MP2F" 576 "$nsl"; then CUT_OK=1; fi
+        [ "$nc" = "$ndm" ] && [ "$CUT_OK" = 1 ] && { [ "$ns" = "$L" ] || [ "$ns" = $((L + 1)) ]; } \
+            && ok "loss: $L frame(s) lost, $ns silence slot(s) from slot $fsil, cut frame in front: ${nsl/-/none}, every other frame on its clean slot" \
+            || bad "loss: $L lost; frames clean $nc damaged $ndm, differing $nd (silent $ns from slot $fsil, not silent $nn: $nsl)"
+        [ "$(offsets loss)" = "$(offsets clean)" ] && ok "loss: start offsets equal to the clean demux" \
+            || bad "loss: start offsets '$(offsets loss)', clean '$(offsets clean)'"
+    else bad "loss: demux exit $RC: $(tail -1 demux-loss.log)"; fi
+else bad "loss: precondition, no frame time lost behind the removed packets: $(echo "$LP" | grep -v ',576$' | head -3 | tr '\n' ' ')"; fi
+
+# old-audiofix: a ttcut-audiofix that knows -p but not the g op
+mkdir -p stub
+printf '#!/bin/sh\necho "usage: ttcut-audiofix -p <plan> -s <silence> <in> <out>  Assemble from a slot plan (k/d/s ops)"\nexit 1\n' > stub/ttcut-audiofix
+chmod +x stub/ttcut-audiofix
+RC=0; env PATH="$WORK/stub:$REPO_PATH" "$DEMUX" -e --no-subs -n t clean.ts out-old/ > demux-old.log 2>&1 || RC=$?
+[ "$RC" != 0 ] && [ ! -e out-old/t.info ] && grep -q 'ttcut-audiofix' demux-old.log \
+    && ok "old-audiofix: refused before any work: $(grep 'ttcut-audiofix' demux-old.log | head -1 | sed 's/^ *//' | cut -c1-120)" \
+    || bad "old-audiofix: exit $RC, t.info $([ -e out-old/t.info ] && echo written || echo absent): $(tail -1 demux-old.log)"
 
 echo "---- $PASS PASS, $FAIL FAIL"
 [ "$FAIL" = 0 ]

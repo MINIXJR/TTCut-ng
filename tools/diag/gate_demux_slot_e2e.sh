@@ -12,6 +12,9 @@
 #   D  a ttcut-audiofix without the -p mode in PATH: the run must stop
 #   E  case A with mawk as awk under a comma-decimal locale (de_DE): mawk
 #      prints and reads numbers with the locale's decimal point
+#   F  case A with the PTS taken off 2 of every 3 video PES (allowed for
+#      MPEG-2): the picture slots are those of a plain ffprobe - the audio
+#      probe's -fflags +nofillin must not reach the video packet list
 #   usage: tools/diag/gate_demux_slot_e2e.sh
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -66,6 +69,39 @@ grep -q '^es_missing_ranges=' out-C/t.info 2>/dev/null && ok "C: picture hole re
     || bad "C: no es_missing_ranges in the .info"
 grep -q 'in picture holes -[1-9]' demux-C.log && ok "C: audio of the hole dropped ($(grep -o 'in picture holes -[0-9]* ([0-9]* ms)' demux-C.log | head -1))" \
     || bad "C: no audio dropped: $(grep 't_.*:' demux-C.log | head -2)"
+
+# F: video PES without PTS. Header length kept, the PTS/DTS bytes become
+# 0xFF stuffing. Expected slots: the video packets a plain ffprobe gives a
+# PTS (ffmpeg fills in part of the missing ones, as on master); the case
+# only counts when +nofillin would give fewer.
+python3 - a.ts f.ts <<'EOF'
+import sys
+d = bytearray(open(sys.argv[1], 'rb').read())
+vpid = None; n = 0
+for o in range(0, len(d) - 187, 188):
+    if d[o] != 0x47 or not (d[o + 1] & 0x40): continue           # PUSI only
+    pid = ((d[o + 1] & 0x1f) << 8) | d[o + 2]
+    p = o + 4 + ((1 + d[o + 4]) if d[o + 3] & 0x20 else 0)
+    if d[p:p + 3] != b'\0\0\1' or not (0xE0 <= d[p + 3] <= 0xEF): continue
+    vpid = pid if vpid is None else vpid
+    if pid != vpid: continue
+    if n % 3 and d[p + 7] & 0xC0 and not d[p + 7] & 0x3F:          # PTS/DTS and nothing else
+        d[p + 7] &= 0x3F
+        d[p + 9:p + 9 + d[p + 8]] = b'\xff' * d[p + 8]
+    n += 1
+open(sys.argv[2], 'wb').write(d)
+EOF
+vpts() { ffprobe -v error "$@" -select_streams v -show_entries packet=pts_time -of csv=p=0 f.ts | grep -vc 'N/A'; }
+F_PLAIN=$(vpts); F_NOFILL=$(vpts -fflags +nofillin)
+if [ "$F_PLAIN" -gt "$F_NOFILL" ]; then
+    rc=0; PATH="$REPO_PATH" "$DEMUX" -e --no-subs -n t f.ts out-F/ > demux-F.log 2>&1 || rc=$?
+    F_SLOTS=$(grep -o 'Picture slots: [0-9]*' demux-F.log | grep -o '[0-9]*$')
+    [ "$rc" = 0 ] && [ "${F_SLOTS:-0}" = "$F_PLAIN" ] \
+        && ok "F: $F_SLOTS picture slots = video PTS of a plain ffprobe (+nofillin: $F_NOFILL)" \
+        || bad "F: exit $rc, ${F_SLOTS:-no} picture slots, a plain ffprobe gives $F_PLAIN video PTS (+nofillin: $F_NOFILL)"
+else
+    bad "F: material: ffprobe gives $F_PLAIN video PTS, with +nofillin $F_NOFILL - nothing to tell apart"
+fi
 
 # E: mawk + de_DE. Skipped with a note where either is missing.
 DE_LOCALE=$(locale -a 2>/dev/null | grep -i -m1 '^de_DE\.utf-\?8$' || true)

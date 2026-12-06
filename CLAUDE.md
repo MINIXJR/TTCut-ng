@@ -272,7 +272,7 @@ Demux tool for H.264/H.265 TS files:
 - Demuxes TS to elementary streams (similar to ProjectX for MPEG-2)
 - Multi-core optimized (parallel audio/video demuxing)
 - Generates .info file with frame rate, resolution, audio tracks
-- Audio placed on the picture timeline by the slot rule (`plan_audio_slots` + `ttcut-audiofix -p`): every audio frame goes to the picture its PTS names, from the original TS; frames without a picture are dropped, missing ones become silence, head and tail included. Frame copy, no re-encode — preserves per-frame AC3 acmod changes. Needs the `ttcut-audiofix` that ships with it (`-p` mode)
+- Audio placed on the picture timeline by the slot rule (`plan_audio_slots` + `ttcut-audiofix -p`): every audio frame goes to the picture its PTS names, from the original TS; frames without a picture are dropped, missing ones become silence, head and tail included. Every frame is placed against the track's phase (its start offset), so none lies more than half a frame off the delay TTCut-ng applies; the audio probe reads the sender's PTS (`-fflags +nofillin`; the video probe is a pass of its own without it) and anchors the guessed ones behind damage back from the next real PTS. Frame copy, no re-encode — preserves per-frame AC3 acmod changes. Needs the `ttcut-audiofix` that ships with it (`-p` mode with the `g` op)
 - Per-track `audio_N_start_offset_ms` in the .info: the remainder below one audio frame, added to the track delay by TTCut-ng at cut time
 - Duration mismatch detection and reporting in .info file
 - VDR marks support (loads .marks file)

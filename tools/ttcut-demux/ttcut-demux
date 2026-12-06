@@ -457,11 +457,21 @@ video_slots() {
 #         1799/1801 instead of 1800 ticks (BR Fernsehen Süd HD, 2026-11-17);
 #         an audio frame exactly one frame duration behind such a picture
 #         was dropped as "in a hole".
-#   k   = last+1 when |t - (last+1)*FD| <= 0.75*FD (a frame continues the
-#         run - plain rounding flaps on exact halves), else round(t/FD), an
-#         exact half going to the EARLIER slot: Das Erste HD starts its MP2
-#         tracks 30.5 frames before frame 0, and the frame 12 ms into the
-#         picture belongs on slot 0, not behind a silence frame;
+#   k   first kept frame: round(t/FD), an exact half going to the EARLIER
+#         slot: Das Erste HD starts its MP2 tracks 30.5 frames before frame
+#         0, and the frame 12 ms into the picture belongs on slot 0, not
+#         behind a silence frame. Its remainder is the track's phase (the
+#         start offset, rounded to ms as written - the delay TTCut-ng
+#         applies). Every later frame is placed against that phase,
+#         u = t - phase: k = last+1 when |u - (last+1)*FD| <= FD/2 + 3 ticks,
+#         else round(u/FD), an exact half to the earlier slot. So no kept
+#         frame lies more than FD/2 off the delay. Against the plain grid
+#         (until 2026-12-05, tolerance 0.75*FD) a missing frame showed up as
+#         FD + phase - MP2 at -10 ms: +14 ms - and the track ran a frame early
+#         to the end (RTLZWEI 86 min). The 0.75 kept exact halves from
+#         flapping (Tatort 1.5 frames, BR one-tick jitter); against the phase
+#         an undamaged frame sits at 0 +/- jitter, far from the boundary, and
+#         the 3 ticks keep a frame exactly half a frame off from flapping;
 #         k <= last -> dropped; k > last+1 -> that many silence frames ("s N")
 #   after the last packet: silence up to the last slot
 # Stats count the drops by place: head_dropped (before slot 0), tail_dropped
@@ -471,7 +481,20 @@ video_slots() {
 # positive = the frame belongs later than the ES plays it.
 # Audio runs are matched to video runs by order; when the counts differ, a
 # packet takes the first video run whose PTS range contains it. A packet
-# with PTS N/A continues the previous packet (prev + FD).
+# with PTS N/A (the audio probe runs with -fflags +nofillin, so a guessed PTS
+# shows as N/A) continues the previous packet (prev + FD) - except behind a
+# damaged packet (larger than the smallest frame size + 4 and within 4 bytes
+# of no frame size; a frame size = the most common packet size, or a size
+# whose +/-4 family occurs at least max(100, packets/1000) times - a block at
+# another bitrate is no damage): there ffmpeg's guess ran a frame
+# early when bytes were lost, so an N/A packet n takes P[nr] - (nr-n)*FD from
+# the next real PTS nr of the same audio run, when that lies at least FD/2
+# behind the guess (corpus 2026-12-05: 185 of 216 such followers). The gap
+# directly behind a damaged packet's k is written as "g N" instead of "s N":
+# ttcut-audiofix -p then writes a frame rescued with junk only in front of it
+# behind the silence (110 of 133 such frames belong there).
+# OUT_PLAN.pts: the PTS the plan used per packet (%.6f), "-" for a packet
+# dropped without one.
 # OUT_SILENCE: "slot_time_s n" per silence insert inside the recording
 # (head and tail excluded).
 # FRAME_DUR and FD (audio frame duration) may be fractions, see video_slots.
@@ -483,23 +506,55 @@ plan_audio_slots() {
     LC_ALL=C awk '{ print $1 }' "$apkt" > "$aruns.pts"
     pts_runs "$aruns.pts" "$aruns"
     paste -d' ' "$aruns" <(LC_ALL=C awk '{ print $2 }' "$apkt") \
-    | LC_ALL=C awk -v fdur="$fdur" -v fd="$fd" -v plan="$plan" -v stats="$stats" -v sil="$sil" '
+    | LC_ALL=C awk -v fdur="$fdur" -v fd="$fd" -v plan="$plan" -v stats="$stats" -v sil="$sil" -v ptsf="$plan.pts" '
         function num(s,   a) { return (split(s, a, "/") == 2) ? a[1] / a[2] : s + 0 }
+        # whole ms, half away from zero: the phase must be the delay written
+        # to start_offset_ms (%.0f would print "-0")
+        function msround(v) { return (v < 0) ? -int(-v + 0.5) : int(v + 0.5) }
         BEGIN { fdur = num(fdur); fd = num(fd); nslots = 0; nruns = 0; naruns = 0 }
         FNR == NR {                                   # slots: run slot pts
             r = $1; if (!(r in rfirst)) { rfirst[r] = nslots; nruns = r + 1 }
             rlast[r] = nslots; spts[nslots] = $3; srun[nslots] = r; nslots++
             next
         }
-        { na++; apr[na] = $1; app[na] = $2; aps[na] = $3; if ($1 + 1 > naruns) naruns = $1 + 1 }
+        { na++; apr[na] = $1; app[na] = $2; aps[na] = $3; if ($1 + 1 > naruns) naruns = $1 + 1; nsize[$3]++ }
         END {
             last = -1; kept = 0; dropped = 0; silence = 0; head = 0; taild = 0; prevp = ""
-            first_kept_pts = ""; start_off = 0; si = 0
+            first_kept_pts = ""; start_off = 0; si = 0; phase = 0; eps = 3 / 90000
             ptr = 0                                    # moving slot pointer (audio is monotone inside a run)
+            # frame sizes: the most common packet size, and every size whose
+            # family (sizes within 4 bytes) occurs at least max(100, na/1000)
+            # times - a block at another bitrate is no damage. Damaged: larger
+            # than the smallest frame size + 4 and within 4 of no frame size.
+            modal = 0; mc = 0                          # most common packet size; a tie takes the smaller
+            for (z in nsize) if (nsize[z] > mc || (nsize[z] == mc && z + 0 < modal)) { mc = nsize[z]; modal = z + 0 }
+            thr = (na / 1000 > 100) ? na / 1000 : 100
+            nfs = 0; fsmin = modal
+            for (z in nsize) {
+                fam = 0; for (w in nsize) if (w - z <= 4 && z - w <= 4) fam += nsize[w]
+                if (fam >= thr || z + 0 == modal) { fsz[++nfs] = z + 0; if (z + 0 < fsmin) fsmin = z + 0 }
+            }
+            for (z in nsize) {
+                bad = (z - fsmin > 4)
+                for (j = 1; j <= nfs && bad; j++) if (z - fsz[j] <= 4 && fsz[j] - z <= 4) bad = 0
+                isdmg[z] = bad
+            }
+            nxt = 0; for (n = na; n >= 1; n--) { nreal[n] = nxt; if (app[n] != "N/A") nxt = n }
+            dmgseen = 0; lastkdmg = 0
             for (n = 1; n <= na; n++) {
-                p = app[n]; size = aps[n]
-                if (p == "N/A") { if (prevp == "") { printf "d %d\n", size > plan; dropped++; continue } ; p = prevp + fd }
+                p = app[n]; size = aps[n]; dmg = isdmg[size]
+                if (p == "N/A") {
+                    if (prevp == "") { printf "d %d\n", size > plan; print "-" > ptsf; dropped++; lastkdmg = 0; continue }
+                    p = prevp + fd
+                    # behind a damaged packet the guess runs early: anchor back
+                    # from the next real PTS of the run when time was lost
+                    nr = nreal[n]
+                    if (dmgseen && nr > 0 && apr[nr] == apr[n] && app[nr] - (nr - n) * fd >= p + fd / 2)
+                        p = app[nr] - (nr - n) * fd
+                    if (dmg) dmgseen = 1
+                } else dmgseen = dmg
                 prevp = p
+                printf "%.6f\n", p > ptsf
                 # video run for this packet
                 if (naruns == nruns) vr = apr[n]
                 else { vr = -1; for (r = 0; r < nruns; r++) if (p >= spts[rfirst[r]] - 1 && p <= spts[rlast[r]] + 1) { vr = r; break } ; if (vr < 0) vr = 0 }
@@ -508,29 +563,35 @@ plan_audio_slots() {
                 while (ptr > rfirst[vr] && spts[ptr] > p + 0.000001) ptr--
                 nexthole = (ptr >= rlast[vr]) || (spts[ptr + 1] - spts[ptr] > 1.5 * fdur)
                 if (p < spts[ptr] - 0.000001 || (p >= spts[ptr] + fdur - 0.000001 && nexthole)) {
-                    printf "d %d\n", size > plan                  # before slot 0 of the run, or in a hole
+                    printf "d %d\n", size > plan; lastkdmg = 0    # before slot 0 of the run, or in a hole
                     if (last < 0 && vr == 0 && p < spts[0]) head++
                     else if (vr == nruns - 1 && p >= spts[nslots - 1] + fdur - 0.000001) taild++
                     else dropped++
                     continue
                 }
                 t = ptr * fdur + (p - spts[ptr])
-                if (last >= 0 && (t - (last + 1) * fd <= 0.75 * fd) && ((last + 1) * fd - t <= 0.75 * fd)) k = last + 1
-                else k = int(t / fd + 0.499999)
-                if (k <= last) { printf "d %d\n", size > plan; dropped++; continue }
+                if (last >= 0) {
+                    u = t - phase; dv = u - (last + 1) * fd
+                    if (dv <= fd / 2 + eps && -dv <= fd / 2 + eps) k = last + 1
+                    else k = int(u / fd + 0.499999)
+                } else k = int(t / fd + 0.499999)
+                if (k <= last) { printf "d %d\n", size > plan; dropped++; lastkdmg = 0; continue }
                 if (k > last + 1) {
-                    printf "s %d\n", k - last - 1 > plan
+                    printf "%s %d\n", (lastkdmg ? "g" : "s"), k - last - 1 > plan
                     if (last >= 0) { printf "%.3f %d\n", (last + 1) * fd, k - last - 1 > sil; si++ }
                     silence += k - last - 1
                 }
-                if (first_kept_pts == "") { first_kept_pts = p; start_off = (t - k * fd) * 1000 }
-                printf "k %d\n", size > plan
+                if (first_kept_pts == "") {
+                    first_kept_pts = sprintf("%.6f", p); start_off = (t - k * fd) * 1000
+                    phase = msround(start_off) / 1000
+                }
+                printf "k %d\n", size > plan; lastkdmg = dmg
                 last = k; kept++
             }
             tail = int((nslots * fdur) / fd) - (last + 1); if (tail < 0) tail = 0
             if (tail > 0) { printf "s %d\n", tail > plan; silence += tail }
-            close(plan); close(sil)
-            start_off = (start_off < 0) ? -int(-start_off + 0.5) : int(start_off + 0.5)   # %.0f prints "-0"
+            close(plan); close(sil); close(ptsf)
+            start_off = msround(start_off)
             printf "kept=%d dropped=%d silence=%d head_dropped=%d tail_dropped=%d tail_silence=%d first_kept_pts=%s start_offset_ms=%d slots=%d\n", kept, dropped, silence, head, taild, tail, first_kept_pts, start_off, nslots > stats
         }' "$slots" -
     rm -f "$aruns" "$aruns.pts"
@@ -1187,8 +1248,13 @@ echo ""
 # The audio tracks are placed on the picture timeline by ttcut-audiofix -p
 # (slot rule). Without that mode every track would come out as extracted, up
 # to a second off the picture - stop before any work is done.
-if [ ${#AUDIO_STREAMS[@]} -gt 0 ] && ! { ttcut-audiofix 2>&1 || true; } | grep -q -- '-p <plan>'; then
-    error "ttcut-audiofix with the assemble mode (-p) not found in PATH - it places the audio on the picture timeline. Install the ttcut-audiofix that belongs to this ttcut-demux."
+if [ ${#AUDIO_STREAMS[@]} -gt 0 ]; then
+    AF_USAGE=$({ ttcut-audiofix 2>&1 || true; })
+    if ! grep -q -- '-p <plan>' <<< "$AF_USAGE"; then
+        error "ttcut-audiofix with the assemble mode (-p) not found in PATH - it places the audio on the picture timeline. Install the ttcut-audiofix that belongs to this ttcut-demux."
+    elif ! grep -q 'k/d/s/g' <<< "$AF_USAGE"; then
+        error "the ttcut-audiofix found in PATH ($(command -v ttcut-audiofix)) is older than this ttcut-demux: it lacks the g op of -p. Install the ttcut-audiofix that belongs to this ttcut-demux."
+    fi
 fi
 
 # Determine video extension based on codec
@@ -1600,9 +1666,9 @@ if $ES_MODE; then
     #########################################################################
     # SLOT RULE: every audio frame on the picture slot its PTS names
     # (design 2026-10-07; replaces the head trim, the disturbance-zone
-    # balance and the end padding). One ffprobe pass per segment of the
-    # ORIGINAL gives the packet lists - video: PTS and key flag, audio: PTS
-    # and size; the extracted audio file is exactly that list of packets in
+    # balance and the end padding). Two ffprobe passes per segment of the
+    # ORIGINAL give the packet lists - audio: PTS and size, video: PTS and
+    # key flag; the extracted audio file is exactly that list of packets in
     # order. plan_audio_slots decides keep / drop / silence per packet,
     # ttcut-audiofix -p assembles the ES from the plan.
     #########################################################################
@@ -1619,7 +1685,7 @@ if $ES_MODE; then
     # frame within 23 minutes.
     SLOT_FRAME_DUR="$FRAME_RATE_DEN/$FRAME_RATE_NUM"
 
-    # csv row of the probe: stream_index,pts_time,size,flags
+    # csv rows of the probes: audio stream_index,pts_time,size; video pts_time,flags
     VIDEO_PKT_FILE="$SLOT_DIR/video.pkt"          # "pts flags" per video packet
     : > "$VIDEO_PKT_FILE"
     SLOT_AUDIO_MAP=""                             # "streamindex:track ..." for the splitter
@@ -1634,12 +1700,18 @@ if $ES_MODE; then
         for i in "${!AUDIO_STREAMS[@]}"; do
             wc -l < "$SLOT_DIR/a$i.pkt" >> "$SLOT_DIR/a$i.groups"
         done
-        ffprobe -v error -show_entries packet=stream_index,pts_time,size,flags -of csv=p=0 "$seg" 2>/dev/null \
-        | LC_ALL=C awk -F, -v vidx="$VIDEO_STREAM" -v amap="$SLOT_AUDIO_MAP" -v dir="$SLOT_DIR" '
+        # Two passes. Audio with +nofillin: a PTS ffmpeg guessed arrives as
+        # N/A, and plan_audio_slots anchors it itself behind damage. Video
+        # without it, as before the audio change: a sender may leave the PTS
+        # off a video PES (MPEG-2 allows it), video_slots skips N/A, and the
+        # PTS ffmpeg fills in keep those pictures on the timeline.
+        ffprobe -v error -fflags +nofillin -select_streams a -show_entries packet=stream_index,pts_time,size -of csv=p=0 "$seg" 2>/dev/null \
+        | LC_ALL=C awk -F, -v amap="$SLOT_AUDIO_MAP" -v dir="$SLOT_DIR" '
             BEGIN { n = split(amap, m, " ")
                     for (k = 1; k <= n; k++) { split(m[k], kv, ":"); out[kv[1]] = dir "/a" kv[2] ".pkt" } }
-            $1 == vidx  { print $2, $4 >> (dir "/video.pkt"); next }
             ($1 in out) { print $2, $3 >> out[$1] }' || true
+        ffprobe -v error -select_streams "$VIDEO_STREAM" -show_entries packet=pts_time,flags -of csv=p=0 "$seg" 2>/dev/null \
+        | LC_ALL=C awk -F, '{ print $1, $2 }' >> "$VIDEO_PKT_FILE" || true
     done
 
     # Frame 0. H.264/H.265: the first packet, what is displayed before it is
@@ -1771,14 +1843,14 @@ if $ES_MODE; then
             fi
             if [ -n "$C_SIZE" ]; then
                 ES_MD5=$(tail -c +$(( COPY_OFF + 1 )) "$AF" | head -c "$C_SIZE" | md5sum | cut -d' ' -f1)
-                PKT_ROW=$(_ffprobe "$idx" -read_intervals "%+#$((COPY_PKT + 1))" -show_data_hash md5 \
+                PKT_ROW=$(_ffprobe "$idx" -fflags +nofillin -read_intervals "%+#$((COPY_PKT + 1))" -show_data_hash md5 \
                     -show_entries packet=pts_time,data_hash -of csv=p=0 "${SLOT_SEGMENTS[0]}" | tail -1)
                 # ffprobe up to 9.0 ends a packet row with a comma, 9.1 does not
                 PKT_ROW=${PKT_ROW%,}
             fi
             if [ -n "$ES_MD5" ] && [ "$PKT_ROW" = "$C_PTS,MD5:$ES_MD5" ]; then
                 TRACK_START_OFFSET_MS[$i]="$S_OFFSET"
-                info "    start offset ${S_OFFSET} ms (verified on the frame with PTS ${C_PTS}s)"
+                info "    start offset ${S_OFFSET} ms (verified on packet $COPY_PKT, PTS $(sed -n "$((COPY_PKT + 1))p" "$SLOT_DIR/a$i.plan.pts")s)"
             else
                 warn "    first copied frame does not match its source packet - audio_${i}_start_offset_ms not written"
             fi

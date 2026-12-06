@@ -779,6 +779,49 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### ttcut-demux
 
+- **Ton nach Schadstellen bis 28 ms neben seiner Lage (Befund C)** →
+  **ERLEDIGT (2026-12-05)**, Zweig `feature/audio-phase-slots`.
+  - Anlass: `plan_audio_slots` entschied auf dem reinen Frame-Raster mit
+    0,75·FD Toleranz. Fehlte ein Frame, lag der Rest der Spur um FD + Phase
+    daneben (RTLZWEI: MP2 bei −2 ms ab 41075,8 s bis zum Ende +16 ms,
+    86 min). Korpus vorher (master `00780205`): 13 Spuren in 6 Aufnahmen
+    mit Frames mehr als FD/2 neben dem Start-Versatz.
+  - Teil 1 (Entscheid des Anwenders „genauer Abgleich, kleine Lücke ist
+    ok“): jeder Frame wird gegen die Phase der Spur gesetzt (Start-Versatz in
+    ganzen ms), Toleranz FD/2 + 3 Ticks.
+  - Teil 2: Probe mit `-fflags +nofillin`; hinter einem beschädigten Paket
+    (Größe > häufigste + 4) nehmen `N/A`-Pakete ihre Zeit rückwärts von der
+    nächsten echten PTS des Laufs (Korpus: 185 von 216 richtig).
+  - Teil 3: Op `g N` in `ttcut-audiofix -p`; ein Frame mit Müll nur davor
+    kommt hinter die Lücke (Korpus: 110 von 133).
+  - Teil 4: `find_whole_frame` nimmt den Frame, der am Paketende endet und
+    dessen CRC stimmt, statt des ersten Kopfs (Rookie 07x11 AC3: 27 → 13
+    CRC-falsche Frames, keiner neu). Erstbegründung über Gate-Fall `loss`
+    war eine Fehldeutung (ES von `ffmpeg -c copy`, um einen Frame versetzt).
+  - Abschluss-Review: „beschädigt“ hieß zuerst „größer als die häufigste
+    Paketgröße + 4“. Ein Block mit anderer Bitrate (größere Frames) galt dann
+    ganz als beschädigt, ein dort verlorenes PES setzte unbeschädigte Frames
+    bis zur nächsten echten PTS zu spät (nachgestellt: 3 Frames 96 ms).
+    Entscheid des Anwenders: jede Größe, deren ±4-Familie mindestens
+    max(100, Pakete/1000)-mal vorkommt, ist eine Frame-Größe. Im Korpus
+    dieselben Schadpakete (12 544 284 Pakete in 68 Spuren, kein Unterschied).
+    Zweiter Punkt: `+nofillin` galt auch für das Video. Lässt ein Sender
+    den PTS an Video-PES weg (bei MPEG-2 erlaubt), fehlten diese Bilder in
+    der Bildtabelle (nachgestellt: PTS an 2 von 3 Video-PES entfernt, 167
+    statt 333 Bildplätze wie auf master). Entscheid des Anwenders: Video
+    bekommt einen eigenen ffprobe-Lauf ohne `+nofillin` (Gate
+    `demux_slot_e2e` Fall F; Korpus: 0 Video-`N/A` so oder so).
+  - Korpus nachher: kein Frame mehr als FD/2 + 1 ms neben dem Start-Versatz,
+    `start_offset_ms` überall gleich; RTLZWEI Paket 11834 auf Slot 11803 =
+    Sender-Zeit 41075,164 s. Preis: einige Drop+Stille-Paare je Spur
+    (Comedy Central +5/+5, Rookie 07x12 AC3 +38/+38).
+  - Offen: ein PES, dessen erster Frame der kaputte ist (PTS echt, aber von
+    ffmpeg an den nächsten Frame gehängt; nur synthetisch, im Korpus 0 von
+    760 Fällen, eine Regel dafür hätte 59 richtige PTS verschoben).
+  - Belege: `$TTCUT_EVIDENCE/audio-phase-2026-12-05/` (`nofillin`, `part4`,
+    `pes-start`, `after`); Gates `demux_slotplan`, `demux_damaged_packets`,
+    `demux_slot_e2e`, `audiofix_assemble`.
+
 - **Beschädigte Tonpakete seit der Slot-Regel nicht mehr gemeldet
   (Befund B, `gate_audiofix.sh` Check 18)** → **ERLEDIGT (2026-12-04)**,
   Zweig `feature/audio-damaged-packets`.

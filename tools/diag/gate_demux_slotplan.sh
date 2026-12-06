@@ -35,6 +35,21 @@ gen_video_ticks() {   # N SHIFTS [FROM ADD] - N pictures at 1800 ticks (90 kHz) 
 gen_audio_ticks() {   # START_TICKS N STEP_TICKS SIZE
     LC_ALL=C awk -v s="$1" -v n="$2" -v d="$3" -v z="$4" 'BEGIN { for (i = 0; i < n; i++) printf "%.6f %d\n", (s + i * d) / 90000, z }'
 }
+gen_audio_shift() {   # START N FROM SHIFT_S [alt] - N frames at 24 ms, frames >= FROM moved by SHIFT_S; alt: +1/-1 tick alternating on top
+    LC_ALL=C awk -v s="$1" -v n="$2" -v f="$3" -v d="$4" -v alt="${5:-}" 'BEGIN { for (i = 0; i < n; i++) {
+        t = s + i * 0.024; if (i >= f) { t += d; if (alt != "") t += (i % 2 ? 1 : -1) / 90000 }
+        printf "%.6f 576\n", t } }'
+}
+gen_audio_pes() {     # START N PES [MERGE] [LOST_FROM LOST_N] - frames at 24 ms, a real PTS on every PES-th frame, N/A on the rest;
+                      # MERGE: frames MERGE and MERGE+1 one 1152-byte packet with MERGE's PTS field; LOST: those frames removed
+    LC_ALL=C awk -v s="$1" -v n="$2" -v pes="$3" -v mg="${4:--1}" -v lf="${5:--1}" -v ln="${6:-0}" 'BEGIN {
+        if (mg == "") mg = -1
+        for (i = 0; i < n; i++) {
+            if (lf >= 0 && i >= lf && i < lf + ln) continue
+            if (i == mg + 1 && mg >= 0) continue
+            pts = (i % pes == 0) ? sprintf("%.6f", s + i * 0.024) : "N/A"
+            printf "%s %d\n", pts, (i == mg ? 1152 : 576) } }'
+}
 stat_of() { grep -oP "(^| )$1=\K[^ ]+" "$ST"; }
 count_op() { grep -c "^$1 " "$P"; }
 mid_sil() { grep -c . "$SI"; }     # silence inserts inside the recording (head and tail excluded)
@@ -198,6 +213,95 @@ run_checks() {
     [ ! -s "$H" ] && [ "$(stat_of dropped)" = 0 ] && [ "$(mid_sil)" = 0 ] \
         && ok "$IMPL: 1.4-picture gap: no hole, nothing dropped, no silence" \
         || bad "$IMPL: 1.4-picture gap: holes '$(head -1 "$H")' dropped=$(stat_of dropped) mid silence=$(mid_sil)"
+
+    # 19-22. Decisions against the track's phase (its start offset, the delay
+    #     TTCut-ng applies), not against the plain frame grid. Phase -10 ms
+    #     (audio from 99.99) or +10 ms (from 100.010); FD/2 = 12 ms.
+    # 19. one frame missing: the next one comes FD later than its slot. Against
+    #     the grid that is +14 ms (< 0.75 FD) and the track stayed 24 ms early.
+    gen_video 100.0 500 > "$V"; gen_audio 99.99 400 200 1 > "$A"; run_plan 100.0
+    [ "$(stat_of start_offset_ms)" = -10 ] && [ "$(mid_sil)" = 1 ] && [ "$(stat_of dropped)" = 0 ] && grep -qx '4.800 1' "$SI" \
+        && ok "$IMPL: phase -10, frame 200 missing: one silence frame at slot 200" \
+        || bad "$IMPL: phase -10, frame 200 missing: offset=$(stat_of start_offset_ms) mid silence=$(mid_sil) dropped=$(stat_of dropped) sil '$(head -2 "$SI" | tr '\n' ' ')'"
+    # 20. frames from 200 on 14 ms later: 14 ms off the phase -> one silence frame
+    gen_audio_shift 99.99 400 200 0.014 > "$A"; run_plan 100.0
+    [ "$(stat_of start_offset_ms)" = -10 ] && [ "$(mid_sil)" = 1 ] && [ "$(stat_of dropped)" = 0 ] \
+        && ok "$IMPL: phase -10, shift +14 ms: one silence frame" \
+        || bad "$IMPL: phase -10, shift +14 ms: offset=$(stat_of start_offset_ms) mid silence=$(mid_sil) dropped=$(stat_of dropped)"
+    # 21. phase +10, frames from 200 on 14 ms earlier -> one frame dropped
+    gen_audio_shift 100.010 400 200 -0.014 > "$A"; run_plan 100.0
+    [ "$(stat_of start_offset_ms)" = 10 ] && [ "$(mid_sil)" = 0 ] && [ "$(stat_of dropped)" = 1 ] \
+        && ok "$IMPL: phase +10, shift -14 ms: one frame dropped" \
+        || bad "$IMPL: phase +10, shift -14 ms: offset=$(stat_of start_offset_ms) mid silence=$(mid_sil) dropped=$(stat_of dropped)"
+    # 22. exactly half a frame off the phase, +/-1 tick alternating: the run
+    #     continues, no flapping between gap and continue
+    gen_audio_shift 99.99 400 200 0.012 alt > "$A"; run_plan 100.0
+    [ "$(mid_sil)" = 0 ] && [ "$(stat_of dropped)" = 0 ] \
+        && ok "$IMPL: shift of FD/2 +/-1 tick: no flapping" \
+        || bad "$IMPL: shift of FD/2 +/-1 tick: mid silence=$(mid_sil) dropped=$(stat_of dropped)"
+
+    # 23-28. Guessed PTS (ffprobe -fflags +nofillin: N/A) behind a damaged
+    #     packet (size > most common size + 4) are anchored back from the next
+    #     real PTS when time was lost; the gap directly behind a damaged
+    #     packet is written as "g N" (ttcut-audiofix -p moves a frame rescued
+    #     from behind junk to its end). Only the first frame of a PES has a
+    #     real PTS (PES = 5 frames).
+    # 23. frames 301+302 merged into one 1152-byte packet (broken sync word),
+    #     303/304 guessed, 305 real: the followers go back to their own slots,
+    #     the gap (frame 302) lies directly behind the damaged packet
+    gen_video 100.0 500 > "$V"; gen_audio_pes 100.0 400 5 301 > "$A"; run_plan 100.0
+    [ "$(grep -A2 '^k 1152$' "$P" | tr '\n' ' ')" = "k 1152 g 1 k 576 " ] && [ "$(mid_sil)" = 1 ] && [ "$(stat_of dropped)" = 0 ] && [ "$(sed -n 304p "$P.pts")" = 107.296000 ] \
+        && ok "$IMPL: merged packet, guessed followers: back on their slots, g 1 behind the damaged packet" \
+        || bad "$IMPL: merged packet: after it '$(grep -A2 '^k 1152$' "$P" | tr '\n' ' ')' mid silence=$(mid_sil) dropped=$(stat_of dropped) pts line 304 '$(sed -n 304p "$P.pts")'"
+    # 24. a whole PES lost (frames 300-304), no damaged packet: the guessed
+    #     packets in front stay where they are, the silence in front of 305
+    gen_audio_pes 100.0 400 5 "" 300 5 > "$A"; run_plan 100.0
+    [ "$(grep -A1 '^s 5$' "$P" | tr '\n' ' ')" = "s 5 k 576 " ] && ! grep -q '^g ' "$P" && [ "$(mid_sil)" = 1 ] \
+        && ok "$IMPL: lost PES without damage: s 5 in front of the next real PTS, no g" \
+        || bad "$IMPL: lost PES: '$(grep -A1 '^s ' "$P" | tr '\n' ' ')' g lines $(grep -c '^g ' "$P") mid silence=$(mid_sil)"
+    # 25. every packet with its own PTS; frame 300 arrives as 1044 bytes
+    #     (468 junk + frame, RTLZWEI), frame 301 lost
+    LC_ALL=C awk 'BEGIN { for (i = 0; i < 400; i++) { if (i == 301) continue; printf "%.6f %d\n", 100 + i * 0.024, (i == 300 ? 1044 : 576) } }' > "$A"; run_plan 100.0
+    [ "$(grep -A1 '^k 1044$' "$P" | tr '\n' ' ')" = "k 1044 g 1 " ] \
+        && ok "$IMPL: damaged packet with its own PTS, next one FD late: g 1 behind it" \
+        || bad "$IMPL: damaged packet with own PTS: '$(grep -A1 '^k 1044$' "$P" | tr '\n' ' ')'"
+    # 26. damage near the end, no real PTS behind it: followers stay forward
+    gen_audio_pes 100.0 400 5 397 > "$A"; run_plan 100.0
+    ! grep -q '^g ' "$P" && [ "$(sed -n 399p "$P.pts")" = 109.552000 ] \
+        && ok "$IMPL: damage without a later real PTS: forward, no g" \
+        || bad "$IMPL: damage at the end: g lines $(grep -c '^g ' "$P"), pts line 399 '$(sed -n 399p "$P.pts")'"
+    # 27. 44.1 kHz MP2 192k: 626/627-byte frames (padding) are no damage;
+    #     frame 200 (627 bytes) lost behind frame 199 -> plain s
+    LC_ALL=C awk 'BEGIN { for (i = 0; i < 400; i++) { if (i == 200) continue; printf "%.6f %d\n", 100 + i * 1152 / 44100, 626 + i % 2 } }' > "$A"
+    video_slots "$V" h26x 100.0 1/50 "$S" "$H" && plan_audio_slots "$S" "$A" 1/50 1152/44100 "$P" "$ST" "$SI"
+    ! grep -q '^g ' "$P" && [ "$(grep -c '^s ' "$P")" -ge 1 ] && [ "$(mid_sil)" = 1 ] \
+        && ok "$IMPL: 44.1 kHz padding sizes are no damage: lost frame gives s, no g" \
+        || bad "$IMPL: 44.1 kHz padding: g lines $(grep -c '^g ' "$P") s lines $(grep -c '^s ' "$P") mid silence=$(mid_sil)"
+    # 28. the first kept frame has a guessed PTS (frame 0 real, dropped as head)
+    gen_audio_pes 99.99 400 5 > "$A"; run_plan 100.0
+    [ "$(stat_of start_offset_ms)" = -10 ] && [ "$(mid_sil)" = 0 ] && [ "$(stat_of dropped)" = 0 ] && [ "$(stat_of first_kept_pts)" = 100.014000 ] \
+        && ok "$IMPL: first kept frame with a guessed PTS: offset -10, no edits, first_kept_pts=100.014000" \
+        || bad "$IMPL: first kept frame guessed: offset=$(stat_of start_offset_ms) mid silence=$(mid_sil) dropped=$(stat_of dropped) first_kept_pts=$(stat_of first_kept_pts)"
+    # 29. two legitimate frame sizes (a block at another bitrate): frames 0-149
+    #     1792 bytes (146 packets, above the 100 a frame size needs), the rest
+    #     576, PES = 4 frames; PES 40-43 lost, no damaged
+    #     packet. The larger frames are no damage: the guessed frames 37-39
+    #     stay forward, s 4 in front of 44, no g (found by the final review:
+    #     with only the most common size as frame size they went 96 ms late).
+    LC_ALL=C awk 'BEGIN { for (i = 0; i < 400; i++) { if (i >= 40 && i < 44) continue
+        printf "%s %d\n", (i % 4 == 0) ? sprintf("%.6f", 100 + i * 0.024) : "N/A", (i < 150) ? 1792 : 576 } }' > "$A"; run_plan 100.0
+    ! grep -q '^g ' "$P" && [ "$(grep '^s ' "$P" | head -1)" = "s 4" ] && [ "$(sed -n 38p "$P.pts")" = 100.888000 ] \
+        && ok "$IMPL: two frame sizes, lost PES: larger frames no damage, s 4, frame 37 forward" \
+        || bad "$IMPL: two frame sizes: g lines $(grep -c '^g ' "$P"), first s '$(grep '^s ' "$P" | head -1)', pts line 38 '$(sed -n 38p "$P.pts")'"
+    # 30. damage at the end of a run, the next real PTS in the next run (PTS
+    #     wrap as case 8): the guessed follower stays forward, no g
+    { gen_video 95440.0 250; gen_video 5.0 250; } > "$V"
+    { LC_ALL=C awk 'BEGIN { for (i = 0; i < 229; i++) { if (i == 227) continue
+        printf "%s %d\n", (i % 5 == 0) ? sprintf("%.6f", 95439.5 + i * 0.024) : "N/A", (i == 226 ? 1152 : 576) } }'
+      gen_audio 5.004 208; } > "$A"; run_plan 95440.0
+    ! grep -q '^g ' "$P" && [ "$(sed -n 228p "$P.pts")" = 95444.948000 ] && [ "$(cut -d' ' -f1 "$S" | sort -u | wc -l)" = 2 ] \
+        && ok "$IMPL: damage before a run change: follower forward, no g" \
+        || bad "$IMPL: damage before a run change: g lines $(grep -c '^g ' "$P"), pts line 228 '$(sed -n 228p "$P.pts")', runs $(cut -d' ' -f1 "$S" | sort -u | wc -l)"
 
     # 13. start offset never prints "-0"
     gen_video 100.0 500 > "$V"; gen_audio 99.9998 438 > "$A"; run_plan 100.0
