@@ -1,6 +1,6 @@
 ---
-base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
-last_verified: 2026-11-29
+base_commit: 8d12a06237989657b31436ab6a0ed016ad583e55
+last_verified: 2026-12-06
 sources:
   - data/ttavdata.cpp
   - data/ttavdata.h

@@ -137,12 +137,6 @@ _None._
   - **Warum ffmpeg 9.0.2 unter `+igndts` die ersten Tonpakete umstempelt**,
     ist ungeklärt. Der Ton liest seither das Original; der Remux bleibt für
     Bild, Dauer und Korrupt-Marker.
-  - **Dateigrenze einer Mehrdatei-Aufnahme mitten in einem Ton-PES:** der
-    über die Grenze geteilte Tonrahmen geht verloren (jede Datei wird für
-    sich gelesen), sein Platz bekommt Stille und einen „Audio-Gap"-Marker.
-    Vom Prüfer an einem geteilten 12-s-TS gemessen; an echten
-    VDR-Aufnahmen ohne Störung an der Grenze nicht gemessen. Das Gate
-    `demux_slot_e2e` hat keinen Mehrdatei-Fall.
   - **Kleinere Befunde der Durchsicht vom 2026-10-08, nicht umgesetzt:**
     `write_silence` nimmt die erste Position, die als Rahmen liest,
     ungeprüft als Kopfvorlage; `plan_audio_slots` liest bei leerer

@@ -863,6 +863,37 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
   - Offen geblieben: E-AC3 mit abhängigem Teilstrom, siehe `TODO.md`
     (Known Limitations).
 
+- **Stille an jeder Dateigrenze einer VDR-Aufnahme (Befund A)** →
+  **ERLEDIGT (2026-12-04)**, `c5ba29a5` (`ttcut-pts-analyze --boundaries`)
+  + `7db71923` (ttcut-demux). Stand vorher in `TODO.md` unter „Nach der
+  Zeitstempel-Regel offen“: „der über die Grenze geteilte Tonrahmen geht
+  verloren (jede Datei wird für sich gelesen), sein Platz bekommt Stille
+  und einen ‚Audio-Gap‘-Marker“, gemessen nur an einem geteilten 12-s-TS.
+  - Anlass (gemessen 2026-11-30, vdrslz, `MaxVideoFileSize = 100`, 11
+    Dateien, alle Grenzen lückenlos): je Datei gelesen 11 statt 1 ersetztes
+    Paket je Spur, Stille MP2 1080 statt 600 ms, AC3 1408 statt 608 ms,
+    `audio_gap_frames` 18 statt 0; als ein Strom gelesen alle vier Spuren
+    byte-gleich.
+  - VDR-Schnittstelle: CC ist dort lückenlos (VDR glättet), das letzte PES
+    kann trotzdem abgeschnitten sein — CC taugt nicht als Kriterium,
+    entscheidend ist, ob jedes PES mit genau seinen fehlenden Bytes in der
+    nächsten Datei weitergeht.
+  - Lösung: `ttcut-pts-analyze --boundaries` urteilt je Grenze;
+    lückenlose Grenzen werden in einem `concat:a|b`-Listeneintrag gelesen,
+    eine Schnittstelle bleibt Listengrenze; die Slot-Regel prüft dieselben
+    Gruppen. Ein Pfad mit `|` oder `'` bleibt unlesbar (offen in `TODO.md`,
+    Low Priority).
+  - Ergebnis am 9-teiligen Mittagsmagazin (6 von 8 Grenzen durchgelesen,
+    die zwei Schnittstellen getrennt): Stille je Spur z. B. deu MP2 2496 →
+    1992 ms, Pakete ohne ganzen Frame 8 → 2, `audio_gap_frames` 19 → 4
+    Einträge; Video gleich. Die Untertitel wandern nicht mehr an jeder
+    Datei später (4,468 s an der neunten Datei vorher, 0,020 s nachher, ab
+    der ersten Schnittstelle). Die anderen drei Mehrdatei-Aufnahmen des
+    Korpus (Ausschnitte, Grenzen nicht lückenlos): unverändert.
+  - Belege: `$TTCUT_EVIDENCE/demux-file-boundaries-2026-11-30` (Messung,
+    VDR-Patch), `$TTCUT_EVIDENCE/demux-file-boundaries-2026-12-04`
+    (vorher/nachher); Gates `pts_boundaries`, `demux_file_boundaries`.
+
 - **ffprobe 9.1: `audio_N_start_offset_ms` nicht mehr geschrieben** →
   **ERLEDIGT (2026-11-21)**, Zweig `fix/ffprobe-csv-trailing-comma`.
   - Anlass: ffmpeg/libav 9.0.2-dmo5 → 9.1-dmo1 (apt, 2026-11-21 16:00:53).

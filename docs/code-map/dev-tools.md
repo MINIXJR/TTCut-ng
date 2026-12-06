@@ -1,6 +1,6 @@
 ---
-base_commit: a4e66c7b31a560a20ba54691200dc530dd87a45f
-last_verified: 2026-11-30
+base_commit: 8d12a06237989657b31436ab6a0ed016ad583e55
+last_verified: 2026-12-06
 sources:
   - build-package.sh
   - tools/paths.sh

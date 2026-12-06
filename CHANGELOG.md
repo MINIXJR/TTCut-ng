@@ -2,6 +2,46 @@
 
 All notable changes to TTCut-ng are documented in this file.
 
+## v0.88.1 (2026-12-06)
+
+**ttcut-demux: audio at VDR file boundaries and behind damage**
+
+### Fixed
+- **ttcut-demux: silence at every file boundary of a VDR recording.** VDR
+  splits a recording by size, so an audio packet can start in one file and
+  end in the next; ttcut-demux read each file on its own and put one frame
+  of silence per track at every boundary (an 11-file recording: 11 replaced
+  packets per track instead of 1). Files that continue byte for byte are
+  now read as one stream; a VDR cut joint stays a boundary. On a 9-part
+  recording the subtitles no longer drift later at each file (4.468 s by
+  the ninth file before, 0.020 s now). Needs the `ttcut-pts-analyze` of
+  this release.
+- **ttcut-demux: damaged audio packets reported again.** Since the slot
+  rule a packet that was not exactly one frame became silence without a
+  word. Its whole frame is now kept where there is one, and every damaged
+  packet inside the recording is listed in the `.info`, so TTCut-ng shows
+  it as a "Ton-Datenfehler" marker.
+- **ttcut-demux: audio up to 28 ms off its place after damage.** Behind a
+  lost audio frame or a VDR cut joint the rest of a track could sit up to
+  28 ms away from the delay TTCut-ng applies, in one recording for
+  86 minutes. Every frame is now placed against the track's own start
+  offset, the probe reads the PTS the broadcaster sent, and a frame rescued
+  from a damaged packet lands behind the gap. On the 68 tracks of the test
+  recordings no frame lies more than half a frame (+1 ms) off any more; the price is a few
+  dropped frames with silence in their place per track.
+  Recordings demuxed before this release with damage in the audio, or
+  split into several files, gain from a new demux.
+
+### Changed
+- `ttcut-demux` needs the `ttcut-audiofix` and `ttcut-pts-analyze` of the
+  same release and stops at its start when it finds older ones. Copy all
+  tools together when you install them by hand.
+- **Installation with debug symbols:** `INSTALL` shows how to update the
+  package together with `ttcut-ng-dbgsym` (it requires the exact same
+  version; updating only the main package leaves apt refusing to work).
+- Development: build output, packages and test material moved off the
+  source tree (`tools/paths.sh`); no change for users of the package.
+
 ## v0.88.0 (2026-11-29)
 
 **Cut preview with every audio track**
