@@ -1,6 +1,6 @@
 ---
-base_commit: 86e466fe08c2f36df52ce0460ab065b5d64d8eba
-last_verified: 2026-12-04
+base_commit: 731c2b97a8565768119f7485ca59a550801c0a78
+last_verified: 2026-12-06
 sources:
   - tools/ttcut-demux/ttcut-demux
   - tools/ttcut-pts-analyze/ttcut-pts-analyze.c

@@ -780,7 +780,8 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 ### ttcut-demux
 
 - **Ton nach Schadstellen bis 28 ms neben seiner Lage (Befund C)** →
-  **ERLEDIGT (2026-12-05)**, Zweig `feature/audio-phase-slots`.
+  **ERLEDIGT (2026-12-06)**, `8dc362d9` (ttcut-audiofix) + `731c2b97`
+  (ttcut-demux).
   - Anlass: `plan_audio_slots` entschied auf dem reinen Frame-Raster mit
     0,75·FD Toleranz. Fehlte ein Frame, lag der Rest der Spur um FD + Phase
     daneben (RTLZWEI: MP2 bei −2 ms ab 41075,8 s bis zum Ende +16 ms,
