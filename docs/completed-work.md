@@ -192,6 +192,22 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Smart Cut (H.264 / H.265)
 
+- **B-Frame-Reorder über die Kopiergrenze: kein Leak mehr** → **DONE
+  (2026-03-08, `b52ac86b`, v0.61.5)**; exakt seit `afdda3af` (2026-06-13).
+  - Vorher (v0.61.4, „Case B"): lag der Cut-In in Anzeigereihenfolge hinter
+    dem Kopier-Keyframe, ließ der Schnitt bis zu `reorder_delay` Bilder von
+    vor dem Cut-In durch, um einen POC-Bruch zu vermeiden.
+  - `b52ac86b` legte Case A und B zusammen: beide verlängern das Neu-Kodieren
+    bis zum nächsten Keyframe. `afdda3af` prüft die Überschneidung exakt über
+    die Anzeige-Tabelle: zeigt ein AU in `[streamCopyLimit, nextKF)` vor
+    `startDisplay` an, wird bis `nextKF` neu kodiert
+    (`selectFramesByDisplayOrder`, Log „Boundary crossing: … extending
+    re-encode to keyframe").
+  - Lesebefund 2026-12-24: im heutigen Code gibt es keinen Zweig mehr, der
+    Bilder durchlässt. Der alte Satz stand bis dahin noch in `TODO.md`
+    (Known Limitations, „Cut point stutter") und im Wiki (berichtigt in
+    `57ca28f`).
+
 - **Ein Bild ohne Slice machte die ganze Aufnahme unschneidbar** → **DONE
   (2026-10-13, Zweig `fix/h26x-au-without-slice`)**, Spec
   `docs/superpowers/specs/2026-10-13-au-without-slice-design.md`.
