@@ -1890,8 +1890,9 @@ bool TTESSmartCut::ensureEncoderInitialized(ReencodeContext& ctx, AVFrame* probe
     mDecodedPixFmt = static_cast<AVPixelFormat>(probeFrame->format);
 
     // Detect interlaced content from first decoded frame
-#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(57, 30, 0)
-    // FFmpeg 6.1+: interlace info via frame flags
+#if LIBAVUTIL_VERSION_INT >= AV_VERSION_INT(58, 7, 100)
+    // FFmpeg 6.1+ (lavu 58.7.100 added these flags; 6.0 ships lavu 58.2
+    // without them): interlace info via frame flags
     mInterlaced = (probeFrame->flags & AV_FRAME_FLAG_INTERLACED);
     mTopFieldFirst = (probeFrame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST);
 #else

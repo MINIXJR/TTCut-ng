@@ -36,7 +36,7 @@ Nur die Frames an den Schnittpunkten werden selektiv neu kodiert.
 | Betriebssystem | Linux. Entwickelt und getestet auf [Siduction](https://siduction.org/) (Debian unstable), das aktuelle Qt- und libav-Versionen bereitstellt |
 | Architektur | `linux-any` — der Quelltext enthält keinen architekturabhängigen Code; getestet wird ausschließlich auf x86_64 |
 | Qt | 6.7+ (entwickelt gegen 6.10), C++17 |
-| libav/ffmpeg | 5.1 oder ab 6.1 — genutzt wird die `AVChannelLayout`-API, die ältere Versionen nicht kennen. 6.0 geht derzeit nicht: `extern/ttessmartcut.cpp` verwendet schon ab libavutil 57.30 `AV_FRAME_FLAG_INTERLACED`, das erst 6.1 (libavutil 58.7) mitbringt. Entwickelt gegen 9.x |
+| libav/ffmpeg | 5.1 oder neuer — genutzt wird die `AVChannelLayout`-API, die ältere Versionen nicht kennen. Entwickelt gegen 9.x |
 | libmpeg2 | 0.5.1 |
 | Grafik | OpenGL für die Videoausgabe (libmpv rendert in ein `QOpenGLWidget`). Läuft nativ unter Wayland und X11 |
 
