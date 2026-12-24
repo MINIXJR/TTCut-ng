@@ -35,6 +35,7 @@ struct AVCodecContext;
 struct AVFrame;
 struct AVPacket;
 struct SwsContext;
+struct TTStandinReleasePlan;
 
 // ----------------------------------------------------------------------------
 // Cut segment information
@@ -319,9 +320,11 @@ private:
     // Stream-copy NAL units (no re-encoding)
     // patchReorderFrames > 0: patch inline H.264 SPS NALs with max_num_reorder_frames
     // frameNumDelta != 0: patch H.264 slice frame_num for inter-segment continuity
+    // standinRelease: MMCO 1 commands to prepend to one copied AU (PAFF seam)
     bool streamCopyFrames(QFile& outFile, int startFrame, int endFrame,
                           int patchReorderFrames = 0, int frameNumDelta = 0,
-                          int neutralizeMmcoFrames = 0);
+                          int neutralizeMmcoFrames = 0,
+                          const TTStandinReleasePlan* standinRelease = nullptr);
 
     // Re-encode frames (for partial GOPs)
     // streamCopyStartFrame: AU index where stream-copy begins after re-encode (-1 if none)
@@ -413,6 +416,10 @@ private:
     // to the output: source width when SPS unification rewrote the slices,
     // encoder SPS width otherwise. Not const: readAccessUnitData does file I/O.
     int bridgeFrameNum(int scStartAU, int encLog2Fn);
+    // PAFF seam, non-IDR copy start: which re-encode standins the copied
+    // stream never releases (see extern/tth264standins.h)
+    TTStandinReleasePlan planStandinRelease(int scStart, int scEnd, int frameNumDelta,
+                                            int neutralizeCount);
 
     // Time/frame conversion
 };

@@ -9,6 +9,7 @@
 
 #include "ttessmartcut.h"
 #include "tth264bitstream.h"
+#include "tth264standins.h"
 #include "../avstream/ttesinfo.h"
 #include "../common/ttcut.h"
 #include "../common/ttsettings.h"
@@ -1147,7 +1148,7 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
     // (byte-identical output).
     bool pocBridgeable = true;
     int unificationSrcPocLsb = -1;
-    if (mParser.codecType() == NALU_CODEC_H264 && !mParser.isPAFF()
+    if (mParser.codecType() == NALU_CODEC_H264
             && segment.streamCopyStartFrame >= 0 && mLog2MaxPocLsb > 0) {
         // Anchor on the MINIMUM display-POC of the first stream-copy GOP, not
         // on the copy-start AU itself: the copy keyframe's leading B pictures
@@ -1304,10 +1305,17 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
         //    The encoder PPS (id=1) is written after extraction from first packet.
         mSpsUnification = true;
         mSpsUnificationOutFile = &outFile;
-        // Non-PAFF POC seam: anchor the rewritten encoder POCs to the source
-        // value at the copy start so they join monotonically (PAFF keeps the
-        // legacy linear numbering: anchor stays -1).
-        mSpsUnificationPocAnchor = mParser.isPAFF() ? -1 : unificationSrcPocLsb;
+        // Anchor the rewritten encoder POCs to the source value at the copy
+        // start so they join monotonically. The decoder keeps the standins
+        // after the seam (ffmpeg ignores the EOS NAL): numbered linearly from
+        // 0 their POCs overlap the copied GOP's, the output order interleaves
+        // and B fields predict from standins (Moon Crash 131609, measured
+        // 2026-12-24). Exception: PAFF with an IDR copy start keeps the
+        // linear numbering - the IDR resets POC and references, and the
+        // anchor lost a frame there (Tux PAFF 310-690: 380 of 381).
+        const bool paffIdrCopyStart = mParser.isPAFF()
+            && mParser.accessUnitAt(segment.streamCopyStartFrame).isIDR;
+        mSpsUnificationPocAnchor = paffIdrCopyStart ? -1 : unificationSrcPocLsb;
         mSpsUnificationPocBase = -1;
         mEncoderPacketsWritten = 0;
 
@@ -1337,15 +1345,14 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
                 qDebug() << "    Re-encode consumed entire segment, no stream-copy needed";
         } else {
 
-        // 3. EOS to flush DPB before stream-copy.
-        // The re-encode produces MBAFF frames (x264 can't do PAFF). Without
-        // EOS, these stay in the DPB and corrupt PAFF B-frame references at
-        // stream-copy start (mmco failures, exceeds max, visual artifacts).
-        // EOS flushes all MBAFF references so stream-copy starts clean.
-        // The overlap extension (in reencodeFrames) ensures the re-encode
-        // covers all frames up to the next keyframe, so no Open-GOP B-frames
-        // need the flushed MBAFF references. (This branch is H.264-only, so
-        // writeEos emits the same H.264 EOS the open-coded write did.)
+        // 3. EOS before stream-copy. ffmpeg's H.264 decoder ignores it
+        // (h264dec.c, measured 2026-12-24): the re-encoded MBAFF frames stay
+        // in the DPB as short-term references. The seam therefore relies on
+        // continuous frame_num and POC (bridgeFrameNum, POC anchor), on the
+        // MMCO neutralization for the leading pictures and on the explicit
+        // release of the leftover standins below. (This branch is
+        // H.264-only, so writeEos emits the same H.264 EOS the open-coded
+        // write did.)
         writeEos(outFile);
         if (TTSettings::instance()->logSmartCut())
             qDebug() << "    PAFF SPS Unification: EOS before stream-copy at" << scStart;
@@ -1393,8 +1400,16 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
         if (TTSettings::instance()->logSmartCut())
             qDebug() << "    MMCO neutralization span:" << mmcoNeutralizeCount << "AUs";
 
+        // Standins the copied stream never releases: release them in the
+        // first copied reference picture behind the neutralized span.
+        TTStandinReleasePlan standinRelease = { -1, {} };
+        if (mParser.isPAFF() && !mParser.accessUnitAt(scStart).isIDR)
+            standinRelease = planStandinRelease(scStart, scEnd, frameNumDelta,
+                                                mmcoNeutralizeCount);
+
         if (!streamCopyFrames(outFile, scStart, scEnd,
-                              mReorderDelay, frameNumDelta, mmcoNeutralizeCount))
+                              mReorderDelay, frameNumDelta, mmcoNeutralizeCount,
+                              &standinRelease))
             return false;
         }   // end: stream-copy middle present (scStart <= scEnd)
 
@@ -1516,7 +1531,8 @@ void TTESSmartCut::emitCutProgress(const QString& msg, int encodeInFlight)
 // ----------------------------------------------------------------------------
 bool TTESSmartCut::streamCopyFrames(QFile& outFile, int startFrame, int endFrame,
                                      int patchReorderFrames, int frameNumDelta,
-                                     int neutralizeMmcoFrames)
+                                     int neutralizeMmcoFrames,
+                                     const TTStandinReleasePlan* standinRelease)
 {
     QElapsedTimer copyTimer; copyTimer.start();
     const int copiedAtEntry = mFramesStreamCopied;
@@ -1632,6 +1648,21 @@ bool TTESSmartCut::streamCopyFrames(QFile& outFile, int startFrame, int endFrame
         if (frameNumDelta != 0 && mLog2MaxFrameNum > 0 &&
             mParser.codecType() == NALU_CODEC_H264) {
             auData = ttPatchFrameNumInAU(auData, mLog2MaxFrameNum, frameNumDelta, maxFrameNum);
+        }
+
+        // Release the leftover re-encode standins (after the frame_num patch:
+        // the commands address pictures relative to the written frame_num)
+        if (standinRelease && standinRelease->auOffset == i - startFrame &&
+            mParser.codecType() == NALU_CODEC_H264) {
+            TTH264PpsInfo ppsInfo = { true, false, true, false, false, 0, 0, 0, false };
+            if (mParser.ppsCount() > 0)
+                ppsInfo = ttParseH264PpsInfo(mParser.getPPS(0));
+            bool applied = false;
+            auData = ttPrependMmcoReleaseInAU(auData, mLog2MaxFrameNum, mLog2MaxPocLsb,
+                                              mFrameMbsOnly, ppsInfo,
+                                              standinRelease->release, &applied);
+            if (!applied)
+                mSeamNotes.append(QString("standin release not written at frame %1").arg(i));
         }
 
         // Write to output
@@ -3136,6 +3167,67 @@ int TTESSmartCut::bridgeFrameNum(int scStartAU, int encLog2Fn)
         lastEncFrameNum = ((mEncoderPacketsWritten - 1) % encMaxFrameNum) + 1;
     }
     return lastEncFrameNum - firstScFrameNum;
+}
+
+// ----------------------------------------------------------------------------
+// PAFF seam with a non-IDR copy start: plan the release of the re-encode
+// standins. The decoder holds the last standins as short-term references
+// (the encoder slices use the sliding window, bounded by the output SPS's
+// max_num_ref_frames; ffmpeg ignores the EOS NAL). The copied AUs' marking is
+// read ahead far enough for a frame_num wrap, and ttPlanStandinRelease
+// replays it. Returns auOffset -1 when nothing has to be written.
+// ----------------------------------------------------------------------------
+TTStandinReleasePlan TTESSmartCut::planStandinRelease(int scStart, int scEnd,
+                                                      int frameNumDelta, int neutralizeCount)
+{
+    TTStandinReleasePlan none = { -1, {} };
+    if (mParser.codecType() != NALU_CODEC_H264 || mLog2MaxFrameNum <= 0
+        || mEncoderPacketsWritten <= 0 || mParser.spsCount() == 0)
+        return none;
+
+    const int srcMaxRef = ttParseH264SpsInfo(mParser.getSPS(0)).maxNumRefFrames;
+    if (srcMaxRef < 0)
+        return none;
+    const int maxRef = qMax(1, ttPatchedMaxNumRefFrames(srcMaxRef, mParser.isPAFF()));
+    const int maxFrameNum = 1 << mLog2MaxFrameNum;
+
+    // Encoder AU k was written with frame_num k mod MaxFrameNum
+    QVector<int> standins;
+    for (int j = 1; j <= qMin(mEncoderPacketsWritten, maxRef); ++j)
+        standins.append((mEncoderPacketsWritten - j) % maxFrameNum);
+
+    TTH264PpsInfo ppsInfo = { true, false, true, false, false, 0, 0, 0, false };
+    if (mParser.ppsCount() > 0)
+        ppsInfo = ttParseH264PpsInfo(mParser.getPPS(0));
+
+    // A standin that survives MaxFrameNum reference frames meets a copied
+    // picture of its frame_num; with two non-reference pictures per
+    // reference picture that is 3 * MaxFrameNum AUs. The upper bound keeps
+    // the read-ahead short on streams with a wide frame_num; what is still
+    // there at its end is released.
+    const int lookEnd = qMin(scEnd, scStart + qMin(3 * maxFrameNum + 64, 4096));
+    QVector<QVector<TTH264PicMarking>> marks;
+    marks.reserve(lookEnd - scStart + 1);
+    int unreadable = 0;
+    for (int i = scStart; i <= lookEnd; ++i) {
+        marks.append(ttReadH264MarkingInAU(mParser.readAccessUnitData(i), mLog2MaxFrameNum,
+                                           mLog2MaxPocLsb, mFrameMbsOnly, ppsInfo));
+        for (const TTH264PicMarking& m : marks.last())
+            if (!m.readable) ++unreadable;
+    }
+
+    const TTStandinReleasePlan plan = ttPlanStandinRelease(
+        standins, maxRef, maxFrameNum, frameNumDelta, neutralizeCount, marks);
+    if (TTSettings::instance()->logSmartCut()) {
+        QStringList rel;
+        for (const TTH264RefRelease& r : plan.release)
+            rel << QString("%1/%2").arg(r.frameNum).arg(r.fieldMask);
+        qDebug() << "    Standin release:" << standins.size() << "standins," << marks.size()
+                 << "AUs read ahead," << unreadable << "unreadable; at AU"
+                 << (plan.auOffset >= 0 ? scStart + plan.auOffset : -1)
+                 << "frame_num/fields" << rel.join(' ');
+    }
+    return plan;
 }
 
 // ----------------------------------------------------------------------------

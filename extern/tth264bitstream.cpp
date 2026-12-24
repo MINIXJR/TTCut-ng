@@ -109,7 +109,7 @@ static void skipPredWeightList(TTBitReader& r, int numRefs);
 // ----------------------------------------------------------------------------
 TTH264SpsInfo ttParseH264SpsInfo(const QByteArray& spsNal)
 {
-    TTH264SpsInfo info = { -1, -1, -1, true, -1, -1, 8 };
+    TTH264SpsInfo info = { -1, -1, -1, true, -1, -1, 8, -1 };
 
     // Find and strip start code
     const int startCodeLen = ttStartCodeLength(spsNal);
@@ -125,6 +125,7 @@ TTH264SpsInfo ttParseH264SpsInfo(const QByteArray& spsNal)
     TTH264SpsHeader h;
     const bool complete = ttParseH264SpsHeader(r, h);
     info.bitDepthLuma = h.bitDepthLuma;
+    info.maxNumRefFrames = static_cast<int>(h.maxNumRefFrames);
     info.log2MaxFrameNumMinus4 = h.log2MaxFrameNumMinus4;
     info.pocType = h.pocType;
     if (!complete)
@@ -471,13 +472,80 @@ int ttReadFrameNumFromAU(const QByteArray& auData, int frameNumBitWidth)
 // Handles all slice types: I, P, B (with ref_pic_list_modification,
 // pred_weight_table, etc.).
 // ----------------------------------------------------------------------------
-QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
+// ----------------------------------------------------------------------------
+// Slice header walk from behind the POC fields up to dec_ref_pic_marking()
+// (P/B fields, ref_pic_list_modification, pred_weight_table). Returns false
+// when the header ends before that point.
+// ----------------------------------------------------------------------------
+static bool skipToRefPicMarking(TTBitReader& br, int sliceTypeM5, const TTH264PpsInfo& pps)
+{
+    if (sliceTypeM5 == 1)  // B-slice
+        br.bits(1);  // direct_spatial_mv_pred_flag
+
+    int numRefL0 = pps.numRefIdxL0DefaultActiveMinus1;
+    int numRefL1 = pps.numRefIdxL1DefaultActiveMinus1;
+
+    if (sliceTypeM5 == 0 || sliceTypeM5 == 1 || sliceTypeM5 == 3) {
+        // P, B, or SP: num_ref_idx_active_override_flag
+        if (br.bits(1)) {
+            numRefL0 = br.ue();  // num_ref_idx_l0_active_minus1
+            if (sliceTypeM5 == 1)
+                numRefL1 = br.ue();  // num_ref_idx_l1_active_minus1
+        }
+    }
+    // num_ref_idx_lX_active_minus1 <= 31 (H.264 7.4.3); bounds the
+    // pred-weight loops when a damaged header yields a huge value.
+    numRefL0 = qMin(numRefL0, 31);
+    numRefL1 = qMin(numRefL1, 31);
+
+    // ref_pic_list_modification (P, SP, B only). A header that ends before
+    // its terminator, or holds a code the reader rejects (more than 31
+    // leading zeros), would keep the loop spinning: after either the reader
+    // returns 0 and never yields idc 3.
+    if (sliceTypeM5 != 2 && sliceTypeM5 != 4) {
+        for (int list = 0; list < (sliceTypeM5 == 1 ? 2 : 1); ++list) {
+            if (!br.bits(1)) continue;   // ref_pic_list_modification_flag_lX
+            while (true) {
+                if (br.error() || br.atEnd()) return false;
+                if (br.ue() == 3) break;
+                br.ue();  // abs_diff_pic_num_minus1 or long_term_pic_num
+            }
+        }
+    }
+
+    // pred_weight_table (P with weighted_pred, B with weighted_bipred_idc==1)
+    if (((sliceTypeM5 == 0 || sliceTypeM5 == 3) && pps.weightedPredFlag)
+        || (sliceTypeM5 == 1 && pps.weightedBipredIdc == 1)) {
+        br.ue();  // luma_log2_weight_denom
+        br.ue();  // chroma_log2_weight_denom
+        skipPredWeightList(br, numRefL0);
+        if (sliceTypeM5 == 1)
+            skipPredWeightList(br, numRefL1);
+    }
+    return !br.error();
+}
+
+int ttPatchedMaxNumRefFrames(int sourceMaxNumRefFrames, bool isPAFF)
+{
+    return isPAFF ? qMax(8, sourceMaxNumRefFrames) : sourceMaxNumRefFrames;
+}
+
+// ----------------------------------------------------------------------------
+// Rewrites dec_ref_pic_marking() of the non-IDR reference slices of an AU.
+//   release == nullptr: empties the marking of every such slice (flag 0).
+//   release != nullptr: only the AU's first picture; prepends one MMCO 1 per
+//     field to release and keeps the source's commands behind them.
+// A slice header that cannot be read to its end is left unchanged.
+// ----------------------------------------------------------------------------
+static QByteArray rewriteMarkingInAU(const QByteArray& auData,
     int log2MaxFrameNum, int pocLsbBitWidth, bool frameMbsOnly,
-    const TTH264PpsInfo& pps)
+    const TTH264PpsInfo& pps, const QVector<TTH264RefRelease>* release, bool* applied)
 {
     const uint8_t* data = reinterpret_cast<const uint8_t*>(auData.constData());
     int auSize = auData.size();
     QByteArray result = auData;
+    int firstPicKey = -1;   // release mode: field parity (0/1) or 2 = frame
+    if (applied) *applied = false;
 
     // Iterate over all NALs in the AU
     int pos = 0;
@@ -496,6 +564,9 @@ QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
         uint8_t nalType = nalByte & 0x1F;
         uint8_t nalRefIdc = (nalByte >> 5) & 0x03;
 
+        if (release && (nalType == 1 || nalType == 5) && (nalType == 5 || nalRefIdc == 0)
+            && firstPicKey < 0)
+            break;   // the first picture is an IDR or no reference: nothing to do
         if (nalType != 1 || nalRefIdc == 0) {
             pos = nalStart + 1;
             continue;
@@ -517,14 +588,20 @@ QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
         int sliceTypeM5 = sliceType % 5;  // 0=P, 1=B, 2=I, 3=SP, 4=SI
 
         br.ue();                              // pic_parameter_set_id
-        br.bits(log2MaxFrameNum);           // frame_num
+        const int curFrameNum = static_cast<int>(br.bits(log2MaxFrameNum));  // frame_num
 
         bool isFieldSlice = false;
+        bool bottomField = false;
         if (!frameMbsOnly) {
             uint32_t fieldPicFlag = br.bits(1);
             isFieldSlice = (fieldPicFlag != 0);
             if (isFieldSlice)
-                br.bits(1);                 // bottom_field_flag
+                bottomField = br.bits(1) != 0;   // bottom_field_flag
+        }
+        if (release) {
+            const int key = isFieldSlice ? (bottomField ? 1 : 0) : 2;
+            if (firstPicKey < 0) firstPicKey = key;
+            else if (key != firstPicKey) break;   // second field: stays as it is
         }
 
         // pic_order_cnt_lsb (poc_type == 0)
@@ -534,90 +611,24 @@ QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
         if (pps.bottomFieldPicOrderPresent && !isFieldSlice)
             br.se();
 
-        // --- P/B specific fields ---
-        if (sliceTypeM5 == 1)  // B-slice
-            br.bits(1);  // direct_spatial_mv_pred_flag
-
-        int numRefL0 = pps.numRefIdxL0DefaultActiveMinus1;
-        int numRefL1 = pps.numRefIdxL1DefaultActiveMinus1;
-
-        if (sliceTypeM5 == 0 || sliceTypeM5 == 1 || sliceTypeM5 == 3) {
-            // P, B, or SP: num_ref_idx_active_override_flag
-            uint32_t overrideFlag = br.bits(1);
-            if (overrideFlag) {
-                numRefL0 = br.ue();  // num_ref_idx_l0_active_minus1
-                if (sliceTypeM5 == 1)
-                    numRefL1 = br.ue();  // num_ref_idx_l1_active_minus1
-            }
-        }
-        // num_ref_idx_lX_active_minus1 <= 31 (H.264 7.4.3); bounds the
-        // pred-weight loops when a damaged header yields a huge value.
-        numRefL0 = qMin(numRefL0, 31);
-        numRefL1 = qMin(numRefL1, 31);
-
-        // A slice header that ends before its terminator, or holds a code
-        // the reader rejects (more than 31 leading zeros), would keep the
-        // RPLM/MMCO loops below spinning: after either the reader returns 0
-        // and never yields idc 3. Such a slice is left unchanged.
-        bool truncated = false;
-
-        // ref_pic_list_modification (P, SP, B only)
-        if (sliceTypeM5 != 2 && sliceTypeM5 != 4) {
-            // L0
-            uint32_t rplmFlag = br.bits(1);
-            if (rplmFlag) {
-                while (true) {
-                    if (br.error() || br.atEnd()) { truncated = true; break; }
-                    uint32_t idc = br.ue();
-                    if (idc == 3) break;
-                    br.ue();  // abs_diff_pic_num_minus1 or long_term_pic_num
-                }
-            }
-            // L1 (B-slices only)
-            if (sliceTypeM5 == 1) {
-                rplmFlag = br.bits(1);
-                if (rplmFlag) {
-                    while (true) {
-                        if (br.error() || br.atEnd()) { truncated = true; break; }
-                        uint32_t idc = br.ue();
-                        if (idc == 3) break;
-                        br.ue();
-                    }
-                }
-            }
-        }
-        if (truncated) {
+        if (!skipToRefPicMarking(br, sliceTypeM5, pps)) {
             pos = nalEnd;
             continue;
-        }
-
-        // pred_weight_table (P with weighted_pred, B with weighted_bipred_idc==1)
-        bool hasWeightTable = false;
-        if ((sliceTypeM5 == 0 || sliceTypeM5 == 3) && pps.weightedPredFlag)
-            hasWeightTable = true;
-        if (sliceTypeM5 == 1 && pps.weightedBipredIdc == 1)
-            hasWeightTable = true;
-
-        if (hasWeightTable) {
-            br.ue();  // luma_log2_weight_denom
-            br.ue();  // chroma_log2_weight_denom
-            skipPredWeightList(br, numRefL0);
-            if (sliceTypeM5 == 1)
-                skipPredWeightList(br, numRefL1);
         }
 
         // dec_ref_pic_marking
         int flagBitPos = br.pos();
         uint32_t adaptiveFlag = br.bits(1);
 
-        if (adaptiveFlag == 0) {
+        if (adaptiveFlag == 0 && !release) {
             pos = nalEnd;
             continue;
         }
 
         // Skip all MMCO commands
+        bool truncated = false;
         int mmcoBitsStart = br.pos();
-        while (true) {
+        while (adaptiveFlag) {
             if (br.error() || br.atEnd()) { truncated = true; break; }
             uint32_t mmcoOp = br.ue();
             if (mmcoOp == 0) break;
@@ -681,8 +692,41 @@ QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
         // Copy header bits before flag
         w.copyBits(src, flagBitPos);
 
-        // Write adaptive_ref_pic_marking_mode_flag = 0
-        w.bits(0, 1);
+        if (release) {
+            // One MMCO 1 per field, addressed by picNum (H.264 8.2.4.1): for
+            // a field CurrPicNum = 2*frame_num+1, a field of the same parity
+            // has picNum 2*FrameNumWrap+1, of the other parity 2*FrameNumWrap.
+            const int maxFrameNum = 1 << log2MaxFrameNum;
+            QVector<uint32_t> diffs;   // difference_of_pic_nums_minus1
+            for (const TTH264RefRelease& rel : *release) {
+                const int dist = ((curFrameNum - rel.frameNum) % maxFrameNum + maxFrameNum)
+                                 % maxFrameNum;
+                if (dist == 0) continue;   // the current picture itself
+                if (isFieldSlice) {
+                    const int same = bottomField ? 2 : 1;
+                    if (rel.fieldMask & same)       diffs.append(uint32_t(2 * dist - 1));
+                    if (rel.fieldMask & (3 - same)) diffs.append(uint32_t(2 * dist));
+                } else {
+                    diffs.append(uint32_t(dist - 1));
+                }
+            }
+            if (diffs.isEmpty() && !adaptiveFlag) {
+                w.bits(0, 1);
+            } else {
+                w.bits(1, 1);
+                for (uint32_t d : diffs) { w.ue(1); w.ue(d); }
+                if (adaptiveFlag) {            // the source's commands and their end
+                    src.setPos(mmcoBitsStart);
+                    w.copyBits(src, afterMmcoBitPos - mmcoBitsStart);
+                } else {
+                    w.ue(0);
+                }
+            }
+            if (applied) *applied = true;
+        } else {
+            // Write adaptive_ref_pic_marking_mode_flag = 0
+            w.bits(0, 1);
+        }
 
         // Copy post-MMCO header bits
         src.setPos(afterMmcoBitPos);
@@ -721,9 +765,13 @@ QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
         newResult.append(result.mid(nalEnd));
 
         if (TTSettings::instance()->logSmartCut()) {
-            qDebug() << "    MMCO neutralized: slice_type=" << sliceType
-                     << mmcoBitsRemoved << "bits removed,"
-                     << "NAL" << nalBody.size() << "->" << newNalBody.size() << "bytes";
+            if (release)
+                qDebug() << "    MMCO release prepended: frame_num" << curFrameNum
+                         << "NAL" << nalBody.size() << "->" << newNalBody.size() << "bytes";
+            else
+                qDebug() << "    MMCO neutralized: slice_type=" << sliceType
+                         << mmcoBitsRemoved << "bits removed,"
+                         << "NAL" << nalBody.size() << "->" << newNalBody.size() << "bytes";
         }
 
         result = newResult;
@@ -732,6 +780,100 @@ QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
     }
 
     return result;
+}
+
+QByteArray ttNeutralizeMmcoInAU(const QByteArray& auData,
+    int log2MaxFrameNum, int pocLsbBitWidth, bool frameMbsOnly,
+    const TTH264PpsInfo& pps)
+{
+    return rewriteMarkingInAU(auData, log2MaxFrameNum, pocLsbBitWidth, frameMbsOnly,
+                              pps, nullptr, nullptr);
+}
+
+QByteArray ttPrependMmcoReleaseInAU(const QByteArray& auData,
+    int log2MaxFrameNum, int pocLsbBitWidth, bool frameMbsOnly,
+    const TTH264PpsInfo& pps, const QVector<TTH264RefRelease>& release, bool* applied)
+{
+    return rewriteMarkingInAU(auData, log2MaxFrameNum, pocLsbBitWidth, frameMbsOnly,
+                              pps, &release, applied);
+}
+
+QVector<TTH264PicMarking> ttReadH264MarkingInAU(const QByteArray& auData,
+    int log2MaxFrameNum, int pocLsbBitWidth, bool frameMbsOnly,
+    const TTH264PpsInfo& pps)
+{
+    QVector<TTH264PicMarking> pics;
+    const uint8_t* data = reinterpret_cast<const uint8_t*>(auData.constData());
+    const int auSize = auData.size();
+    int pos = 0;
+    while (pos < auSize) {
+        int scLen = 0;
+        const int scStart = ttNextStartCode(data, auSize, pos, &scLen);
+        if (scStart < 0) break;
+        const int nalStart = scStart + scLen;
+        if (nalStart >= auSize) break;
+        const int nalType = data[nalStart] & 0x1F;
+        if (nalType != 1 && nalType != 5) {
+            pos = nalStart + 1;
+            continue;
+        }
+        const int nalEnd = ttNalEnd(data, auSize, nalStart + 1);
+        pos = nalEnd;
+
+        // Only the slice header is read: unescape its first kilobyte, not
+        // the whole slice. A header longer than that ends as "unreadable".
+        const QByteArray rbsp = ttRbspFromNal(
+            auData.mid(nalStart, qMin(nalEnd - nalStart, 1024)));
+        TTBitReader br(rbsp);
+        br.setPos(8);                       // NAL header byte
+        br.ue();                            // first_mb_in_slice
+        const int sliceTypeM5 = static_cast<int>(br.ue() % 5);
+        br.ue();                            // pic_parameter_set_id
+
+        TTH264PicMarking m;
+        m.nalType = nalType;
+        m.nalRefIdc = (data[nalStart] >> 5) & 0x03;
+        m.frameNum = static_cast<int>(br.bits(log2MaxFrameNum));
+        m.isField = false;
+        m.bottomField = false;
+        m.adaptive = false;
+        m.clearsAll = (nalType == 5);
+        m.readable = true;
+        if (!frameMbsOnly) {
+            m.isField = br.bits(1) != 0;
+            if (m.isField)
+                m.bottomField = br.bits(1) != 0;
+        }
+        if (!pics.isEmpty() && pics.last().isField == m.isField
+            && pics.last().bottomField == m.bottomField)
+            continue;                       // another slice of the same picture
+
+        if (nalType != 5 && m.nalRefIdc != 0) {
+            br.bits(pocLsbBitWidth);        // pic_order_cnt_lsb (poc_type 0)
+            if (pps.bottomFieldPicOrderPresent && !m.isField)
+                br.se();                    // delta_pic_order_cnt_bottom
+            m.readable = skipToRefPicMarking(br, sliceTypeM5, pps);
+            if (m.readable && br.bits(1)) {
+                m.adaptive = true;
+                while (true) {
+                    if (br.error() || br.atEnd()) { m.readable = false; break; }
+                    const uint32_t op = br.ue();
+                    if (op == 0) break;
+                    if (op == 1 || op == 3) {
+                        const int diff = static_cast<int>(br.ue());
+                        if (op == 1) m.unrefDiffs.append(diff);
+                    }
+                    if (op == 2) br.ue();               // long_term_pic_num
+                    if (op == 3 || op == 6) br.ue();    // long_term_frame_idx
+                    if (op == 4) br.ue();               // max_long_term_frame_idx_plus1
+                    if (op == 5) m.clearsAll = true;
+                }
+            }
+            if (br.error()) m.readable = false;
+        }
+        pics.append(m);
+    }
+    return pics;
 }
 
 // ----------------------------------------------------------------------------
@@ -1398,7 +1540,8 @@ QByteArray ttPatchH264SpsReorderFrames(const QByteArray& spsNal, int maxReorderF
     // PAFF only: increase num_ref_frames to prevent DPB overflow from stale MMCO
     // references at the MBAFF re-encode → PAFF stream-copy transition.
     // Non-PAFF streams keep the original value to avoid DPB layout mismatch.
-    const uint32_t patched_max_ref = isPAFF ? qMax(8u, max_num_ref_frames) : max_num_ref_frames;
+    const uint32_t patched_max_ref = static_cast<uint32_t>(
+        ttPatchedMaxNumRefFrames(static_cast<int>(max_num_ref_frames), isPAFF));
 
     int mbAdaptiveBitPos = -1;  // bit position of mb_adaptive_frame_field_flag in RBSP
     if (!h.frameMbsOnly) {

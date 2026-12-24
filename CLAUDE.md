@@ -255,8 +255,9 @@ DVB Recording (TS) → ttcut-demux -e → ES files + .info → TTCut-ng → MKV
 - GOP detection recognizes both IDR frames and I-slices (Open GOPs)
 - Non-IDR I-frame streams: `analyzeCutPoints()` forces re-encode to produce IDR at segment boundaries
 - B-frame reorder boundary crossing: Case A/B differentiation via `adjustedStreamCopyStart` output parameter
-- EOS NAL written before stream-copy to flush decoder DPB — with one deliberate
-  exception: the H.265 RASL-preserving seam skips it (see below)
+- EOS NAL written before stream-copy — with one deliberate exception: the
+  H.265 RASL-preserving seam skips it (see below). It resets an H.265 decoder;
+  ffmpeg's H.264 decoder ignores it (see the seam section)
 - Decoder: `thread_count=1` (single-threaded to prevent PTS misassignment)
 - SPS inline patching with `max_num_reorder_frames` for correct decoder buffering
 
@@ -305,12 +306,13 @@ Demux tool for H.264/H.265 TS files:
 
 - `processSegment()` picks one of two reachable branches: **SPS-Unification** when `codecType() == H.264 && (isPAFF() || !pocBridgeable || seamNeedsUnification)` (the third trigger: a non-IDR copy start with leading pictures, even when the POC seam is bridgeable), otherwise the **standard** path (all H.265, plus progressive H.264 with a bridgeable POC seam and no such seam).
 - **SPS Unification is not PAFF-only.** It rewrites encoder output to use source SPS parameters (log2_max_frame_num, log2_max_pic_order_cnt_lsb, frame_mbs_only_flag). PAFF always needs it (x264 emits MBAFF for a PAFF source); a *progressive* H.264 stream needs it too when the stream-copy start POC lies outside the encoder-representable bridge window (libx264 emits `log2_max_poc_lsb=4`, sources typically use 6).
-- An EOS NAL flushes the decoder DPB at the re-encode→stream-copy transition (both branches; H.264 type 11, H.265 type 37).
+- An EOS NAL is written at the re-encode→stream-copy transition (both branches; H.264 type 11, H.265 type 37). **ffmpeg's H.264 decoder ignores it** (`h264dec.c`, measured 2026-12-24): the re-encoded pictures ("standins") stay in the DPB, and the seam is correct only because `frame_num` and POC continue across it.
+- **PAFF seam with a non-IDR copy start** (unification branch): the encoder POCs are anchored below the first displayed copy frame (as for non-PAFF; with an IDR copy start PAFF keeps the linear numbering), and the standins the copied stream never releases are released by MMCO 1 commands prepended to the first copied reference picture behind the neutralized span (`planStandinRelease`, model in `extern/tth264standins.{h,cpp}`, `ttPrependMmcoReleaseInAU`). Without that they enter the default reference lists of copied fields and collide at the next `frame_num` wrap ("illegal short term buffer state").
 - **H.265 RASL-preserving seam** (`planHevcSeamFix`, module `extern/tthevcseam.{h,cpp}`): when the copy-start AU is a CRA followed by RASL pictures and a preflight passes, the seam runs *without* the EOB, with the source parameter sets written from segment start, the encoder PPS moved to a free `pps_id`, and every encoder slice rewritten (IDR→CRA demotion, POC anchoring into the source `poc_lsb` domain, RPS retain extension) — otherwise those RASL pictures would be discarded (`NoRaslOutputFlag`). The encoder SPS is *measured* (throwaway libx265 open) and compared field by field; any mismatch, non-flat scaling list or POC wrap falls back to the standard seam and reports it via `seamNotes()`.
 - **MMCO neutralization** (`adaptive_ref_pic_marking_mode_flag` set to 0) is applied **only in the SPS-Unification branch, only for PAFF**, and there only from a non-IDR copy keyframe through its last leading picture — not in the standard path. The source's other MMCOs are load-bearing (emptying a fixed 32 AUs made copied frames drift, measured 2026-12-24).
 - Open-GOP B-frames / HEVC RASL pictures from before the cut-in are excluded by the **display lower bound** (`disp >= startDisplay`) in `selectFramesByDisplayOrder()`, for PAFF and non-PAFF alike.
 - SPS patching (`ttPatchH264SpsReorderFrames`, `extern/tth264bitstream.cpp`) is stream-type-aware via `isPAFF` parameter: PAFF streams get increased `num_ref_frames`/`max_dec_frame_buffering` for MBAFF→PAFF DPB transitions; non-PAFF streams keep original values.
-- After EOS, `frameNumDelta` is recalculated from the encoder's last frame_num to the first stream-copy frame_num (EOS flushes the DPB but does **not** reset `PrevRefFrameNum`). The unification branch reads the width from the **source** SPS, the standard branch from the **encoder** SPS.
+- After EOS, `frameNumDelta` is recalculated from the encoder's last frame_num to the first stream-copy frame_num (the EOS does **not** reset `PrevRefFrameNum`). The unification branch reads the width from the **source** SPS, the standard branch from the **encoder** SPS.
 - The `stream-copy → tail` seam needs none of this: the tail's first frame is a forced IDR, which resets `PrevRefFrameNum`.
 
 **Frame display (TTFFmpegWrapper):**

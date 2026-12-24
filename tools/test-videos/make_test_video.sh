@@ -43,6 +43,7 @@
 #   ./make_test_video.sh mpeg2_576i_fieldpic    # only the field-picture variant
 #   ./make_test_video.sh mpeg2_576i_multifile   # only the two-segment recording
 #   ./make_test_video.sh paff        # only the slow JM PAFF run
+#   ./make_test_video.sh paff_nonidr # only the short JM PAFF run without IDRs
 #   ./make_test_video.sh duplicate   # the six 30-second duplicate files
 #   ./make_test_video.sh --force ... # regenerate even if files exist
 
@@ -370,6 +371,75 @@ generate_h264_1080i_paff() {
     write_ttcut_project "$BASE" "264" "ac3"
     echo "    Done: ${BASE}.264 / ${BASE}.ac3 / ${BASE}.ttcut"
 }
+# PAFF with non-IDR I-slices after the first picture and a short POC cycle
+# (log2_max_pic_order_cnt_lsb = 6): the copy keyframe of a Smart Cut seam is
+# then a non-IDR I whose poc_lsb can land inside the re-encode's POC span,
+# like DVB PAFF (Moon Crash, preview 5-6, 2026-12-24). One reference frame
+# makes every I a clean entry point (with two, JM predicts across the I and a
+# decode starting there matches no source frame); JM still marks references
+# with MMCO commands, as the broadcasters do. 250 frames keep the
+# single-threaded JM run to a few minutes.
+generate_h264_1080i_paff_nonidr() {
+    local BASE="tux_h264_1080i_paff_nonidr_test"
+    local FRAMES=250
+    if skip_if_present "${BASE}.264" "H.264 1080i PAFF non-IDR" "$BASE" "264" ""; then
+        return 0
+    fi
+    echo "==> Generating H.264 1080i PAFF non-IDR via JM Reference Encoder..."
+    if [[ ! -x "$JM_LENCOD" ]]; then
+        echo "    SKIP: JM lencod_static not found at $JM_LENCOD" >&2
+        return 0
+    fi
+    render_tux
+
+    local RAW="${BASE}.yuv"
+    echo "    Step 1/3: dump raw YUV (${FRAMES} frames)..."
+    # shellcheck disable=SC2046  # the timeline builder emits separate ffmpeg arguments
+    ffmpeg -y -hide_banner -loglevel warning -stats \
+        $(build_tux_timeline_args 1920 1080 25) \
+        -filter_complex "$TUX_FILTERGRAPH" \
+        -map "[outv]" -frames:v "$FRAMES" \
+        -c:v rawvideo -pix_fmt yuv420p -f rawvideo \
+        "$RAW"
+
+    echo "    Step 2/3: JM encode..."
+    local START
+    START=$(date +%s)
+    timeout 3600 "$JM_LENCOD" -d "$JM_CFG_DIR/encoder_main.cfg" -f "$SCRIPTDIR/paff.cfg" \
+        -p InputFile="$RAW" -p OutputFile="${BASE}.264" \
+        -p FramesToBeEncoded="$FRAMES" -p IDRPeriod=0 -p Log2MaxPOCLsbMinus4=2 \
+        -p NumberReferenceFrames=1 \
+        > "${BASE}.jm.log" 2>&1 || {
+        local rc=$?
+        echo "    WARNING: JM encode failed or timed out (rc=$rc)" >&2
+        rm -f "$RAW"
+        return 1
+    }
+    echo "    JM encode finished in $(( $(date +%s) - START ))s"
+    # JM's reports and its reconstruction (ReconFile in encoder_main.cfg),
+    # written to the current directory
+    rm -f data.txt log.dat stats.dat leakybucketparam.cfg test_rec.yuv
+    rm -f "$RAW"
+
+    echo "    Step 3/3: verify PAFF, non-IDR I-slices, POC width..."
+    local trace
+    trace=$(ffmpeg -v debug -i "${BASE}.264" -c copy -bsf:v trace_headers -f null - 2>&1)
+    if ! grep -qE 'field_pic_flag.*= 1' <<<"$trace"; then
+        echo "    WARNING: JM output is not PAFF (field_pic_flag missing)" >&2
+        return 1
+    fi
+    # JM codes the first field as IDR and its second field as P: one IDR NAL.
+    if [[ $(grep -cE 'nal_unit_type +[0-9]+ = 5$' <<<"$trace") -ne 1 ]]; then
+        echo "    WARNING: expected exactly one IDR NAL (the first field)" >&2
+        return 1
+    fi
+    if ! grep -qE 'log2_max_pic_order_cnt_lsb_minus4 +[0-9]+ = 2$' <<<"$trace"; then
+        echo "    WARNING: log2_max_pic_order_cnt_lsb is not 6" >&2
+        return 1
+    fi
+    write_ttcut_project "$BASE" "264" ""
+    echo "    Done: ${BASE}.264 / ${BASE}.ttcut"
+}
 generate_mpeg2_576i_pal() {
     encode_variant tux_mpeg2_576i_pal_test m2v mp2 tux 720 576 25 \
         "MPEG-2 PAL DVB-SD 720x576 25fps interlaced" \
@@ -541,6 +611,7 @@ case "$ARG" in
         generate_h264_1080p_progressive
         generate_h264_1080i_mbaff
         generate_h264_1080i_paff
+        generate_h264_1080i_paff_nonidr
         ;;
     mpeg2)
         generate_mpeg2_576i_pal
@@ -557,6 +628,9 @@ case "$ARG" in
     paff)
         generate_h264_1080i_paff
         ;;
+    paff_nonidr)
+        generate_h264_1080i_paff_nonidr
+        ;;
     duplicate)
         # Equal-Frame-Search test fixtures (PAFF deferred — JM Reference too slow)
         generate_hevc4k_cra_duplicate
@@ -571,6 +645,7 @@ case "$ARG" in
         generate_h264_1080p_progressive
         generate_h264_1080i_mbaff
         generate_h264_1080i_paff
+        generate_h264_1080i_paff_nonidr
         generate_mpeg2_576i_pal
         generate_mpeg2_720p
         generate_mpeg2_576i_fieldpic
@@ -584,7 +659,7 @@ case "$ARG" in
         ;;
     *)
         echo "Unknown argument: $ARG" >&2
-        echo "Usage: $0 [all|hevc4k|h264|mpeg2|mpeg2_576i_fieldpic|mpeg2_576i_multifile|paff|duplicate]" >&2
+        echo "Usage: $0 [all|hevc4k|h264|mpeg2|mpeg2_576i_fieldpic|mpeg2_576i_multifile|paff|paff_nonidr|duplicate]" >&2
         exit 1
         ;;
 esac

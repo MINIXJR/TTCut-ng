@@ -192,6 +192,49 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Smart Cut (H.264 / H.265)
 
+- **PAFF-Naht mit Nicht-IDR-Kopierstart: Ruckeln und Blöcke hinter der Naht,
+  „illegal short term buffer state"** → **DONE (2026-12-25, Zweig
+  `fix/paff-poc-anchor`)**, Spec
+  `docs/superpowers/specs/2026-12-24-paff-poc-anchor-design.md`, Belege
+  `$TTCUT_EVIDENCE/2026-12-24-paff-standin-release/`.
+  - Auslöser: Vorschau 5-6 von Moon Crash (DF1 HD), auch in v0.88.1.
+  - Grundbefund: ffmpegs H.264-Decoder überliest das EOS-NAL (`h264dec.c`).
+    Die neu kodierten Bilder („Ersatzbilder") bleiben nach der Naht im DPB.
+    Die bisherige Annahme „EOS leert den DPB" war für H.264 falsch.
+  - Ursache 1: Die Ersatzbilder waren ab POC 0 linear nummeriert und
+    überschnitten sich mit den POCs der kopierten Bildgruppe → Ausgabe in
+    falscher Reihenfolge, B-Felder mit Ersatzbildern als Vorlage (Naht
+    131609: 30 Kopien falsch). Fix: POC-Anker wie bei Nicht-PAFF. Bei
+    IDR-Kopierstart bleibt PAFF linear: mit Anker fehlte dort ein Bild (Tux
+    PAFF 310–690: 380 von 381; Grund nicht untersucht).
+  - Ursache 2: Der Ausgabe-SPS erlaubt 8 Referenzbilder, die Encoder-Slices
+    nutzen das Gleitfenster, die Quelle gibt nur per MMCO 1 frei. Bis zu 8
+    Ersatzbilder liegen an der Naht im DPB; die Quelle gibt nur die frei,
+    deren `frame_num` sie zufällig nennt. Der Rest gerät in die
+    Standard-Referenzlisten kopierter Felder und stößt beim
+    `frame_num`-Überlauf auf ein kopiertes Bild. Fix: `planStandinRelease`
+    spielt die Markierung der kopierten AUs nach (`ttPlanStandinRelease`),
+    `ttPrependMmcoReleaseInAU` gibt die übrigen Ersatzbilder und die Ziele
+    der geleerten Befehle im ersten Referenzbild hinter den vorlaufenden
+    Bildern frei.
+  - Gemessen: neues Testvideo `tux_h264_1080i_paff_nonidr_test.264`,
+    Schnitt 92–240: vorher 147 von 149 Bildern und 7 Meldungen, nachher alle
+    Urteile bestanden, 0 Meldungen. Moon Crash 131609–132400: 792 Bilder,
+    0 Meldungen, alle Kopien bitgleich. 12 DF1-HD-Schnitte, ein Thread:
+    „illegal …" vorher in 12, nachher in 0; 8 ganz ohne Meldung, 4 behalten
+    je 2 „mmco: unref short failure" (Annahme, nicht je Schnitt geprüft: die
+    Quelle nennt ein Bild, das älter ist als die Ersatzbilder).
+  - Verworfen: Gleitfenster in den Encoder-Slices nachbilden (weniger
+    Ersatzbilder, aber eines bleibt liegen); die letzten 8 Ersatzbilder
+    pauschal freigeben (bei vorlaufenden Bildern mehr Meldungen als vorher).
+  - Messfallen: `gate_h264_seam.sh` hielt die Prüfsummen des Originals je
+    Dateiname vor (nach Neuerzeugen des Testvideos falsches COPY-Urteil);
+    ffmpegs Frame-Threads erzeugen auf echtem PAFF eigene „illegal …"-Zeilen;
+    „Last message repeated" zählte als harter Fehler. Alle drei behoben.
+    JM mit zwei Referenzbildern ergibt kein sauber einsteigbares I-Bild
+    (Kaltstart: kein Bild stimmt) — das Testvideo nutzt eines.
+  - Gates `h264_seam_paff_nonidr`, `h264_standin_release` neu. Offen: kein
+    Repository-Test mit vorlaufenden Bildern (nur die Messreihe).
 - **PAFF-Naht: kopierte Bilder wichen vom Original ab** → **DONE
   (2026-12-24, Zweig `fix/paff-mmco-leading-pics`)**, Spec
   `docs/superpowers/specs/2026-12-24-paff-mmco-neutralization-design.md`,

@@ -56,6 +56,7 @@ set(AUDIOCUT_SRC
 set(STILLFRAME_SRC
   ${ROOT}/extern/ttessmartcut.cpp
   ${ROOT}/extern/tth264bitstream.cpp
+  ${ROOT}/extern/tth264standins.cpp
   ${ROOT}/extern/tthevcseam.cpp
   ${ROOT}/common/ttsettings.cpp
   ${ROOT}/avstream/ttesinfo.cpp
@@ -354,6 +355,8 @@ diag_tool(test_h264_truncated_slice AV WIDGETS SOURCES)
 target_link_libraries(test_h264_truncated_slice PRIVATE ttcut-core)
 diag_tool(test_h264_mmco_neutralize AV WIDGETS SOURCES)
 target_link_libraries(test_h264_mmco_neutralize PRIVATE ttcut-core)
+diag_tool(test_h264_standin_release AV WIDGETS SOURCES)
+target_link_libraries(test_h264_standin_release PRIVATE ttcut-core)
 diag_tool(test_unrewritten_frames AV WIDGETS SOURCES)
 target_link_libraries(test_unrewritten_frames PRIVATE ttcut-core)
 diag_tool(test_cut_job_ownership AV WIDGETS SOURCES)
@@ -566,7 +569,7 @@ target_link_libraries(test_progressbar_reshow PRIVATE ttcut-core)
 add_custom_target(diag DEPENDS
   test_nalu_parser test_au_types test_displayordermap test_wrapper_map
   test_stilldisplay test_leadingclass test_h264_leading probe_copystart
-  test_startcode_scan test_esinfo test_audiofix_esinfo test_hevc_seam test_bitstream test_sps_basics_epb test_h264_syntax_golden test_h264_truncated_slice test_h264_mmco_neutralize test_unrewritten_frames test_aspectdetect
+  test_startcode_scan test_esinfo test_audiofix_esinfo test_hevc_seam test_bitstream test_sps_basics_epb test_h264_syntax_golden test_h264_truncated_slice test_h264_mmco_neutralize test_h264_standin_release test_unrewritten_frames test_aspectdetect
   test_analysislog test_streampoint_anomaly test_silence_unavailable test_aspectscan test_aspectscan_mpeg2 test_aspect_window
   test_anomalyscan test_audio_corruption_marker test_donorfill
   test_pillarbox test_pool_abort test_save_suffix test_marker_cutpoint test_quickjump_worker test_duplicate_cut

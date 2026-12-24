@@ -41,14 +41,18 @@ SEAM=$(grep -oP 'extending re-encode to keyframe \K[0-9]+' "$LOG" | head -1 || t
 [ -z "$SEAM" ] && SEAM=$(grep -oP 'Stream-copy from I-slice \K[0-9]+' "$LOG" | head -1 || true)
 echo "INFO: branch=$BRANCH reencode=$R tail=$T seamAU=${SEAM:-none} log=$LOG"
 
+# The source hash list is cached by file name: rebuild it when the source is
+# newer (a regenerated fixture keeps its name).
 SRCMD5="$WORK/src_$(basename "$SRC").md5"
-[ -s "$SRCMD5" ] || ffmpeg -v error -i "$SRC" -fps_mode passthrough -f framemd5 - 2>/dev/null \
+{ [ -s "$SRCMD5" ] && [ "$SRCMD5" -nt "$SRC" ]; } || ffmpeg -v error -i "$SRC" -fps_mode passthrough -f framemd5 - 2>/dev/null \
     | grep -v '^#' | awk '{print $6}' > "$SRCMD5"
-ffmpeg -v error -i "$OUT" -fps_mode passthrough -f framemd5 - 2>"$WORK/decerr_$TAG.txt" \
+# -threads 1: with frame threads ffmpeg adds "illegal short term buffer state"
+# lines of its own on real PAFF material (measured 2026-12-24).
+ffmpeg -v error -threads 1 -i "$OUT" -fps_mode passthrough -f framemd5 - 2>"$WORK/decerr_$TAG.txt" \
     | grep -v '^#' | awk '{print $6}' > "$WORK/out_$TAG.md5"
 
 python3 - "$SRCMD5" "$WORK/out_$TAG.md5" "$CI" "$CO" "$R" "$SRC" "$OUT" "$WORK/decerr_$TAG.txt" "$T" <<'PY'
-import os, subprocess, sys
+import os, re, subprocess, sys
 src = open(sys.argv[1]).read().split()
 out = open(sys.argv[2]).read().split()
 ci, co, r = int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
@@ -62,7 +66,14 @@ def verdict(name, ok, msg=""):
     if not ok: rc = 1
 n_expect = co - ci + 1
 verdict("COUNT", len(out) == n_expect, f"({len(out)}/{n_expect})")
-errlines = [l.strip() for l in open(decerr) if l.strip()]
+errlines = []
+for l in open(decerr):
+    l = l.strip()
+    m = re.search(r"Last message repeated (\d+) times", l)
+    if m and errlines:               # ffmpeg folds equal lines: unfold them
+        errlines += [errlines[-1]] * int(m.group(1))
+    elif l:
+        errlines.append(l)
 benign = [l for l in errlines if "mmco: unref short failure" in l]
 other = [l for l in errlines if "mmco: unref short failure" not in l]
 verdict("DECERR", len(other) == 0 and len(benign) <= 2,

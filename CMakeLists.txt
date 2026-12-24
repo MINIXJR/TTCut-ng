@@ -164,6 +164,7 @@ set(TTCUT_HEADERS
   extern/ttessmartcut.h
   extern/tthevcseam.h
   extern/tth264bitstream.h
+  extern/tth264standins.h
   extern/ttaudiorepair.h
   extern/ttdonorfill.h
   extern/ttaudiorepairitem.h
@@ -290,6 +291,7 @@ set(TTCUT_CORE_SOURCES
   avstream/ttframeindexer.cpp
   extern/ttessmartcut.cpp
   extern/tth264bitstream.cpp
+  extern/tth264standins.cpp
   extern/tthevcseam.cpp
   extern/ttaudiorepair.cpp
   extern/ttdonorfill.cpp
