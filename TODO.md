@@ -9,6 +9,17 @@ _None._
 
 ## Medium Priority
 
+- **H.264 PAFF: „illegal short term buffer state detected" nach der Naht**
+  (gefunden 2026-12-24 bei der PAFF-Naht-Untersuchung; Ursache nicht
+  gesucht). In jeder Schnitt-Ausgabe aus echtem DF1-HD-PAFF (Moon Crash,
+  The Stolen, Entenfellner, je 4 Schnitte) meldet der ffmpeg-Decoder die
+  Zeile 4×, mit jeder Variante der MMCO-Neutralisierung; in den drei
+  Quellen kommt sie nicht vor. Das Tux-PAFF-Testvideo zeigt sie nicht.
+  Welche Naht sie auslöst, ist nicht bestimmt. Messaufbau und Ausgaben:
+  `$TTCUT_EVIDENCE/2026-12-24-paff-seam-mmco/` (`matrix.sh`, Fehlerzeilen
+  in `decerr_lead2/`); Material: die ersten 1,1 Mio. TS-Pakete der
+  Aufnahmen, mit `ttcut-demux` demuxt.
+
 - **Comedy Central „AV-async“: Ketten-Prüfung von `gate_av_sync_real.sh`
   schlägt fehl** (gefunden 2026-11-21 beim Korpus-Lauf mit dem korrigierten
   `ttcut-demux` von `fix/slot-rule-pts-jitter`; nicht untersucht, nicht

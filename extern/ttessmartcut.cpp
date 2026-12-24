@@ -926,27 +926,39 @@ bool TTESSmartCut::hasSPSChangeAtBoundary(int frameIndex, bool isCutOut)
 // ----------------------------------------------------------------------------
 // Process a single segment - Smart Cut using pure libav
 // Strategy: Both re-encoded and stream-copied sections are self-contained
+// Leading pictures of the keyframe at kfAu: AUs that decode after it but
+// display before it, within the probe window up to the next keyframe (capped
+// at +16 AUs). decodeToDisplay() == -1 counts as "displays before"
+// (cold-start/RASL convention, same as the first-segment override probe); an
+// unmapped keyframe makes every AU of the window count. Returns the last such
+// AU in decode order, or -1 when there is none.
+static int lastLeadingPicAu(const TTNaluParser& parser,
+                            const TTDisplayOrderMap& map,
+                            int kfAu, int frameCount)
+{
+    const int kfDisp = map.decodeToDisplay(kfAu);
+    int nextKF = parser.findKeyframeAfter(kfAu + 1);
+    if (nextKF < 0)
+        nextKF = frameCount;
+    const int scanEnd = qMin(kfAu + 16, nextKF);
+    int last = -1;
+    for (int au = kfAu + 1; au < scanEnd; ++au) {
+        if (kfDisp < 0 || map.decodeToDisplay(au) < kfDisp)   // -1 counts as "before"
+            last = au;
+    }
+    return last;
+}
+
 // Defect A (2026-07-20): true when the keyframe at kfAu is followed by
-// leading pictures — AUs that decode after it but display before it, within
-// the probe window up to the next keyframe (capped at +16 AUs).
-// decodeToDisplay() == -1 counts as "displays before" (cold-start/RASL
-// convention, same as the first-segment override probe).
+// leading pictures (see lastLeadingPicAu). An unmapped keyframe counts as
+// having them even when the window is empty.
 static bool kfHasLeadingPics(const TTNaluParser& parser,
                              const TTDisplayOrderMap& map,
                              int kfAu, int frameCount)
 {
-    int kfDisp = map.decodeToDisplay(kfAu);
-    if (kfDisp < 0)
+    if (map.decodeToDisplay(kfAu) < 0)
         return true;
-    int nextKF = parser.findKeyframeAfter(kfAu + 1);
-    if (nextKF < 0)
-        nextKF = frameCount;
-    int scanEnd = qMin(kfAu + 16, nextKF);
-    for (int au = kfAu + 1; au < scanEnd; ++au) {
-        if (map.decodeToDisplay(au) < kfDisp)   // -1 counts as "before"
-            return true;
-    }
-    return false;
+    return lastLeadingPicAu(parser, map, kfAu, frameCount) >= 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -1352,17 +1364,34 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
         if (TTSettings::instance()->logSmartCut())
             qDebug() << "    frameNumDelta:" << frameNumDelta;
 
-        // MMCO neutralization: PAFF only. Its purpose is to stop source MMCOs
-        // from operating on the flushed MBAFF standins (mmco failures, visual
-        // artifacts); ~32 AUs cover the DPB refill. On frame-coded material
-        // blanket-emptying the ops is actively harmful: streams whose adaptive
-        // marking is load-bearing (measured: ONE-HD Petrocelli) end up with a
-        // sliding window that evicts different pictures than the source
-        // expected — display-order inversion and reference damage deep into
-        // the copy. Without neutralization the only residue there is the
-        // benign one-shot "mmco: unref short failure" chain reestablishment
-        // (the op's target is already gone), pixels bit-identical (2026-07-20).
-        int mmcoNeutralizeCount = mParser.isPAFF() ? 32 : 0;
+        // MMCO neutralization: PAFF only, and only for the copy keyframe's
+        // leading pictures. They reference pictures from before the seam,
+        // which are the re-encode standins in the output; emptying the MMCO
+        // ops of the keyframe through its last leading picture keeps those
+        // standins referenced (measured: leading pictures SSIM >= 0.995
+        // with it, down to 0.595 without). Everywhere else the source's
+        // adaptive marking is load-bearing: emptying it makes the sliding
+        // window evict other pictures than the source expected, and the
+        // copied pictures after it drift until the next keyframe group.
+        // Measured 2026-12-24 (spec 2026-12-24-paff-mmco-neutralization):
+        // the former fixed 32 AUs left 42 deviating copied frames on the Tux
+        // PAFF fixture (IDR copy start) and 16-36 on 11 of 12 DF1 HD cuts;
+        // emptying only the keyframe of a seam WITHOUT leading pictures
+        // still broke the 3 pictures after it (Moon Crash 5521: 33
+        // deviating). So: IDR copy start or no leading pictures -> 0. On
+        // frame-coded material neutralization stays off (ONE-HD Petrocelli,
+        // 2026-07-20: blanket-emptying caused display-order inversion; the
+        // only residue without it is the benign one-shot "mmco: unref short
+        // failure").
+        int mmcoNeutralizeCount = 0;
+        if (mParser.isPAFF() && !mParser.accessUnitAt(scStart).isIDR) {
+            const int lastLeading = lastLeadingPicAu(mParser, mDisplayMap,
+                                                     scStart, frameCount());
+            if (lastLeading > scStart)
+                mmcoNeutralizeCount = lastLeading - scStart + 1;
+        }
+        if (TTSettings::instance()->logSmartCut())
+            qDebug() << "    MMCO neutralization span:" << mmcoNeutralizeCount << "AUs";
 
         if (!streamCopyFrames(outFile, scStart, scEnd,
                               mReorderDelay, frameNumDelta, mmcoNeutralizeCount))

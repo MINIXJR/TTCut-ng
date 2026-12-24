@@ -192,6 +192,30 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Smart Cut (H.264 / H.265)
 
+- **PAFF-Naht: kopierte Bilder wichen vom Original ab** → **DONE
+  (2026-12-24, Zweig `fix/paff-mmco-leading-pics`)**, Spec
+  `docs/superpowers/specs/2026-12-24-paff-mmco-neutralization-design.md`,
+  Belege `$TTCUT_EVIDENCE/2026-12-24-paff-seam-mmco/`.
+  - Ursache: die MMCO-Neutralisierung leerte pauschal die ersten 32 kopierten
+    AUs. PAFF-Quellen brauchen diese Befehle (Log „17 bits removed" auf
+    P-Feldern); ohne sie wirft das Gleitfenster andere Bilder aus dem DPB, und
+    die kopierten Bilder danach driften bis zur nächsten Bildgruppe.
+  - Gemessen (`gate_h264_seam.sh … 25 injectmap`): Tux-PAFF 310–690 vorher
+    42 abweichende Kopie-Positionen, DF1-HD-PAFF (Moon Crash, The Stolen,
+    Entenfellner, je 4 Schnitte) 16–36 in 11 von 12. Ganz ohne
+    Neutralisierung: 0 bzw. ≤ 3, aber die vorlaufenden Bilder des
+    Kopier-Keyframes zerfallen (SSIM bis 0,595).
+  - Fix: nur vom Nicht-IDR-Kopier-Keyframe bis zu seinem letzten
+    vorlaufenden Bild (`lastLeadingPicAu`), sonst gar nicht. Ergebnis: Tux 0,
+    alle 12 echten Schnitte ≤ 3 (genau die vorlaufenden Bilder, SSIM
+    ≥ 0,995). Verworfen: „Keyframe bis letztes vorlaufendes Bild, immer"
+    — Moon Crash 5521 (Keyframe ohne vorlaufende Bilder) hatte dann 33.
+  - Gate `h264_seam_paff` neu. Warum der Juli-Check es nicht sah: nach
+    Defekt A (2026-07-20) wurde PAFF nur auf Gleichheit mit dem vorigen Bau
+    geprüft, nicht gegen die Quelle.
+  - Offen, eigener Fehler: 4× „illegal short term buffer state detected"
+    in jeder Ausgabe aus echtem PAFF, in jeder Variante; fehlt in den Quellen.
+
 - **B-Frame-Reorder über die Kopiergrenze: kein Leak mehr** → **DONE
   (2026-03-08, `b52ac86b`, v0.61.5)**; exakt seit `afdda3af` (2026-06-13).
   - Vorher (v0.61.4, „Case B"): lag der Cut-In in Anzeigereihenfolge hinter

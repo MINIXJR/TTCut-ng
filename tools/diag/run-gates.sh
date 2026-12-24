@@ -216,6 +216,7 @@ mplex_target           tux   600  -
 chapter_file           tux   600  -
 segshape               tux   600  test_segshape
 h264_seam              tux   600  test_smartcut_seam
+h264_seam_paff         tux   600  test_smartcut_seam
 h264_syntax_golden     tux   300  test_h264_syntax_golden
 acmod_majority         tux   300  test_acmod_majority
 hint_column            tux   300  test_hint_column
@@ -879,6 +880,10 @@ PY
 # Two segments across the BLUE/BLACK/RED boundaries at 30 s and 31 s (50 fps).
 gate_segshape()  { need "$V264"; "$TTCUT_DIAG_BIN/test_segshape" "$V264" 50 300 700 1450 1600; }
 gate_h264_seam() { need "$V264"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$V264" 300 700 50; }
+# PAFF seam (copy from IDR 325): the copied frames must match the source. A
+# fixed 32-AU MMCO neutralization stripped the source's load-bearing MMCOs and
+# left 42 copied positions deviating (spec 2026-12-24).
+gate_h264_seam_paff() { need "$PAFF"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFF" 310 690 25 injectmap; }
 # Golden output of the H.264/H.265 bit-stream helpers, recorded with the
 # pre-unification bit layer (docs/superpowers/specs/2026-09-23-bitstream-unification-design.md).
 gate_h264_syntax_golden() {
