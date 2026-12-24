@@ -849,7 +849,7 @@ void TTCutMainWindow::onHelpKeyboardShortcuts()
   row(pair(Qt::Key_PageUp, Qt::Key_PageDown), tr("Jump %1 frames").arg(settings->stepPgUpDown()));
   row(pair(Qt::Key_Home, Qt::Key_G), tr("Go to first frame"));
   row(pair(Qt::Key_End, Qt::SHIFT | Qt::Key_G), tr("Go to last frame"));
-  row(key(Qt::CTRL | Qt::Key_G), tr("Time warp: jump to a frame or time"));
+  row(key(Qt::CTRL | Qt::Key_G), tr("Time warp: keyframe thumbnails, a click jumps to the frame"));
 
   section(tr("Frame Types"));
   row(pair(Qt::Key_I, Qt::CTRL | Qt::Key_I), tr("Next / previous I-frame"));

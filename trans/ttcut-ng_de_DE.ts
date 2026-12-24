@@ -2164,8 +2164,8 @@ Empfehlung: die Aufnahme mit dem aktuellen ttcut-demux neu demuxen — es findet
     </message>
     <message>
         <location filename="../gui/ttcutmainwindow.cpp" line="852"/>
-        <source>Time warp: jump to a frame or time</source>
-        <translation>Zeitsprung: zu einem Frame oder einer Zeit springen</translation>
+        <source>Time warp: keyframe thumbnails, a click jumps to the frame</source>
+        <translation>Zeitsprung: Vorschaubilder der Keyframes, ein Klick springt zum Bild</translation>
     </message>
     <message>
         <location filename="../gui/ttcutmainwindow.cpp" line="854"/>
