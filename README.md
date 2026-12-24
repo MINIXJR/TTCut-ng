@@ -21,11 +21,13 @@ Nur die Frames an den Schnittpunkten werden selektiv neu kodiert.
 - **SRT-Untertitel** — automatisches Laden, Vorschau-Overlay, Schnitt zusammen mit dem Video
 - **MKV-Ausgabe** mit Kapitelmarken (via libav matroska muxer)
 - **Landezonen** — automatische Erkennung von Schwarzbildern, Stille, Audioformatwechsel,
-  Szenenwechsel, Seitenverhältnisänderungen (4:3/16:9) und Pillarbox (4:3 in 16:9) mit Schnittvorschlägen
+  Szenenwechsel, Seitenverhältnisänderungen (4:3/16:9) und Pillarbox (4:3 in 16:9); jede Fundstelle
+  lässt sich per Kontextmenü als Cut-In oder Cut-Out übernehmen
 - **Logo-Erkennung** — Senderlogo-Detektion via markad PGM-Import oder manueller ROI-Selektion zur Werbeblock-Navigation
 - **Zeitsprung** — Keyframe-Thumbnail-Browser für schnelle Navigation mit Intervallfilter
-- **ttcut-demux** — Multi-Core TS-Demuxer mit A/V-Sync-Korrektur, Audio-Padding und VDR-Marks-Unterstützung
-- Tastaturkürzel für Frame-Navigation und Schnittpunkt-Auswahl (`?` für Hilfe)
+- **ttcut-demux** — Multi-Core TS-Demuxer: legt jeden Audio-Frame nach seinem Zeitstempel auf das Bild
+  (fehlender Ton wird Stille), liest VDR-Mehrteil-Aufnahmen und VDR-Marks
+- Tastaturkürzel für Frame-Navigation und Schnittpunkt-Auswahl (Übersicht mit `F1`)
 
 ## Systemanforderungen
 
@@ -34,7 +36,7 @@ Nur die Frames an den Schnittpunkten werden selektiv neu kodiert.
 | Betriebssystem | Linux. Entwickelt und getestet auf [Siduction](https://siduction.org/) (Debian unstable), das aktuelle Qt- und libav-Versionen bereitstellt |
 | Architektur | `linux-any` — der Quelltext enthält keinen architekturabhängigen Code; getestet wird ausschließlich auf x86_64 |
 | Qt | 6.7+ (entwickelt gegen 6.10), C++17 |
-| libav/ffmpeg | 5.1 oder neuer — genutzt wird die `AVChannelLayout`-API, die ältere Versionen nicht kennen. Entwickelt gegen 8.x |
+| libav/ffmpeg | 5.1 oder ab 6.1 — genutzt wird die `AVChannelLayout`-API, die ältere Versionen nicht kennen. 6.0 geht derzeit nicht: `extern/ttessmartcut.cpp` verwendet schon ab libavutil 57.30 `AV_FRAME_FLAG_INTERLACED`, das erst 6.1 (libavutil 58.7) mitbringt. Entwickelt gegen 9.x |
 | libmpeg2 | 0.5.1 |
 | Grafik | OpenGL für die Videoausgabe (libmpv rendert in ein `QOpenGLWidget`). Läuft nativ unter Wayland und X11 |
 
@@ -74,8 +76,13 @@ cmake -B build -G Ninja && cmake --build build
 
 1. **Demuxen** der TS-Aufnahme in Elementary Streams:
    ```bash
-   # MPEG-2/H.264/H.265 (empfohlen)
-   tools/ttcut-demux -e Aufnahme.ts    # -e = Elementary Streams extrahieren
+   # MPEG-2/H.264/H.265 (empfohlen); im Debian-Paket enthalten
+   ttcut-demux Aufnahme.ts
+
+   # Aus dem Quellbaum: der Build legt die Hilfsprogramme neben ihre Quellen,
+   # ttcut-demux sucht sie im PATH
+   PATH="$PWD/tools/ttcut-audiofix:$PWD/tools/ttcut-pts-analyze:$PWD/tools/ttcut-ac3fix:$PATH" \
+     tools/ttcut-demux/ttcut-demux Aufnahme.ts
 
    # Alternative für MPEG-2
    projectx Aufnahme.ts
