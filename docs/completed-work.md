@@ -192,6 +192,22 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Smart Cut (H.264 / H.265)
 
+- **PAFF: Parsen vor Vorschau und Schnitt dauerte quadratisch lange** →
+  **DONE (2026-12-25, Zweig `perf/paff-merge-linear`)**, Spec
+  `docs/superpowers/specs/2026-12-25-paff-merge-linear-design.md`.
+  - Auslöser: 38 s zwischen „Erstelle Vorschau-Clips" und dem ersten Clip
+    (Moon Crash DF1 HD, 3,4 GB, 158531 Bilder).
+  - Ursache: `TTNaluParser::mergeFieldPairsPAFF` entfernte das zweite
+    Halbbild jedes Paars mit `removeAt()`; jedes Mal rückte der Rest der
+    Liste nach. Gemessen mit `test_smartcut_seam` (Datei im Arbeitsspeicher,
+    ein Kern): 25 % der Datei 2,9 s, 50 % 9,1 s, 100 % 31,8 s.
+  - Fix: Verdichten an Ort und Stelle mit Schreibindex, gleiche Vergleiche in
+    gleicher Reihenfolge. Nachher 4,3 s für die ganze Datei. Schnitt-Ausgaben
+    bytegleich zum Bau davor: Moon Crash 131609–132400, Tux PAFF 310–690,
+    Tux PAFF Nicht-IDR 92–240, Tux MBAFF und progressiv 300–700.
+  - Kein Gate mit Zeitgrenze (lastabhängig). Nicht geändert: Der Parser läuft
+    weiter bei jeder Vorschau und jedem Schnitt neu.
+
 - **PAFF-Naht mit Nicht-IDR-Kopierstart: Ruckeln und Blöcke hinter der Naht,
   „illegal short term buffer state"** → **DONE (2026-12-25, Zweig
   `fix/paff-poc-anchor`)**, Spec

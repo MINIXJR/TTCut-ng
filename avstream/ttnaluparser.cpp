@@ -18,6 +18,7 @@
 #include <QFileInfo>
 #include <QSet>
 #include <algorithm>
+#include <utility>
 
 // Start code patterns
 static const uint8_t START_CODE_3[3] = {0x00, 0x00, 0x01};
@@ -864,11 +865,17 @@ void TTNaluParser::mergeFieldPairsPAFF()
         }
 
         if (spsAllowsFields) {
+            // Compact in place: `w` is the current top candidate, every later
+            // AU is either merged into it (and it stays the candidate) or
+            // moved behind it. Removing each bottom field with removeAt()
+            // shifted the rest of the list once per pair: quadratic, 27 of
+            // 32 s on a 158531-frame recording (measured 2026-12-25).
             int mergeCount = 0;
-            int i = 0;
-            while (i < mAccessUnits.size() - 1) {
-                TTAccessUnit& topAU = mAccessUnits[i];
-                TTAccessUnit& botAU = mAccessUnits[i + 1];
+            const int auCount = mAccessUnits.size();
+            int w = 0;
+            for (int r = 1; r < auCount; r++) {
+                TTAccessUnit& topAU = mAccessUnits[w];
+                TTAccessUnit& botAU = mAccessUnits[r];
 
                 const TTNalUnit* topSlice = firstSliceNal(topAU);
                 const TTNalUnit* botSlice = firstSliceNal(botAU);
@@ -892,12 +899,13 @@ void TTNaluParser::mergeFieldPairsPAFF()
                     if (botAU.isKeyframe) topAU.isKeyframe = true;
                     if (botAU.isIDR) topAU.isIDR = true;
 
-                    mAccessUnits.removeAt(i + 1);
                     mergeCount++;
                 } else {
-                    i++;
+                    w++;
+                    if (w != r) mAccessUnits[w] = std::move(botAU);
                 }
             }
+            if (auCount > 0) mAccessUnits.resize(w + 1);
 
             if (mergeCount > 0) {
                 for (int j = 0; j < mAccessUnits.size(); j++) {
