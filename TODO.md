@@ -9,6 +9,22 @@ _None._
 
 ## Medium Priority
 
+- **Absturz: Neukodieren am Schnittende ohne dekodierte Bilder** (gefunden
+  2026-12-25, Ursache nicht gesucht). `tux_h264_1080i_paff_leading_test.264`,
+  Schnitt 20–110 (`test_smartcut_seam … 25 injectmap`): der Decoder liefert
+  für den Bereich AU 70–138 kein Bild („Decoded 0 frames from 69 input AUs",
+  davor „Missing reference picture"), danach SIGSEGV in
+  `avcodec_send_frame`, aufgerufen aus `TTESSmartCut::flushEncoder` — es wurde
+  nie ein Encoder geöffnet. Derselbe Schritt am Testvideo
+  `…paff_leading_1ref…` liefert 66 Bilder. Zwei Fragen: warum der Decoder
+  nichts ausgibt, und dass `flushEncoder` ohne Encoder nicht abstürzen darf.
+
+- **Absturz beim Entfernen eines Eintrags der Schnittliste** (GUI, SIGABRT
+  2026-12-25 12:38, nicht untersucht, nicht nachgestellt). `Q_ASSERT` in
+  `QList<TTCutItem>::at`, gerufen aus `TTAVData::cutItemAt`, ausgelöst über
+  `selectionChanged` während `TTCutTreeView::onRemoveItem` die Zeile entfernt
+  (`takeChild`). Backtrace: `coredumpctl info 6c2147bf6ccc482497c8c3e3fb187675`.
+
 - **Comedy Central „AV-async“: Ketten-Prüfung von `gate_av_sync_real.sh`
   schlägt fehl** (gefunden 2026-11-21 beim Korpus-Lauf mit dem korrigierten
   `ttcut-demux` von `fix/slot-rule-pts-jitter`; nicht untersucht, nicht

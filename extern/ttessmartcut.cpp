@@ -1311,8 +1311,8 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
         // 0 their POCs overlap the copied GOP's, the output order interleaves
         // and B fields predict from standins (Moon Crash 131609, measured
         // 2026-12-24). Exception: PAFF with an IDR copy start keeps the
-        // linear numbering - the IDR resets POC and references, and the
-        // anchor lost a frame there (Tux PAFF 310-690: 380 of 381).
+        // linear numbering - the IDR resets POC and references, so the
+        // anchor has nothing to join there.
         const bool paffIdrCopyStart = mParser.isPAFF()
             && mParser.accessUnitAt(segment.streamCopyStartFrame).isIDR;
         mSpsUnificationPocAnchor = paffIdrCopyStart ? -1 : unificationSrcPocLsb;
@@ -1394,7 +1394,14 @@ bool TTESSmartCut::processSegment(QFile& outFile, const TTCutSegmentInfo& segmen
         if (mParser.isPAFF() && !mParser.accessUnitAt(scStart).isIDR) {
             const int lastLeading = lastLeadingPicAu(mParser, mDisplayMap,
                                                      scStart, frameCount());
-            if (lastLeading > scStart)
+            // With one reference frame the keyframe's first field releases
+            // the frame before it, so no leading picture can predict from a
+            // standin. Emptying that command would leave a standin at
+            // reference index 0 of the second field (same parity first) and
+            // spoil the whole copied GOP (measured 2026-12-25: 24 frames).
+            const bool standinsReachable =
+                ttParseH264SpsInfo(mParser.getSPS(0)).maxNumRefFrames != 1;
+            if (lastLeading > scStart && standinsReachable)
                 mmcoNeutralizeCount = lastLeading - scStart + 1;
         }
         if (TTSettings::instance()->logSmartCut())
@@ -3058,6 +3065,13 @@ void TTESSmartCut::applyPocDomainFix(ReencodeContext& ctx)
                                       pendingPocWidth, pendingFmOnly);
 
     if (srcPocLsb < 0 || encPocLsb < 0) return;
+
+    // With the POC anchor the encoder POCs already end right below the copy
+    // start, modulo MaxPocLsb. The plain difference below would take the lsb
+    // wrap between them (58 -> 0 at MaxPocLsb 64) for a jump and move the
+    // last encoder frame below its predecessors; the decoder then drops a
+    // picture as out of order (measured 2026-12-25: 160 of 161 frames).
+    if (mSpsUnificationPocAnchor >= 0) return;
 
     int srcMaxPocLsb = 1 << mLog2MaxPocLsb;
     int diff = qAbs(srcPocLsb - encPocLsb);

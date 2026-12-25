@@ -192,6 +192,39 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Smart Cut (H.264 / H.265)
 
+- **PAFF-Naht: Bildverlust am POC-Überlauf, 24 falsche Bilder bei einem
+  Referenzbild; Test mit vorlaufenden Bildern** → **DONE (2026-12-25, Zweig
+  `test/paff-seam-leading`)**, Spec
+  `docs/superpowers/specs/2026-12-25-paff-seam-wrap-and-1ref-design.md`,
+  Belege `$TTCUT_EVIDENCE/2026-12-25-paff-seam-wrap-1ref/`.
+  - Offene Frage von 2026-12-24 „Anker verliert vor einem IDR ein Bild":
+    nicht der Anker, sondern `applyPocDomainFix`. Mit Anker endet die POC des
+    letzten neu kodierten Bildes direkt unter dem Kopierstart, am Überlauf
+    also z. B. 8190 vor 0. Die Korrektur verglich ohne Überlauf, hielt das
+    für einen Sprung und setzte das Bild auf 4096; der Decoder verwarf
+    daraufhin ein Bild („no picture ooo"). Tux PAFF 310–690 mit erzwungenem
+    Anker: 380 von 381, ohne die Korrektur 381 und bildgleich.
+  - Nicht auf IDR beschränkt: neues Testvideo, Schnitt 80–240 (Kopierstart
+    Nicht-IDR, 58 vor 0): 160 von 161. Fix: Korrektur überspringen, solange
+    der Anker gesetzt ist. PAFF mit IDR-Kopierstart bleibt linear nummeriert.
+  - Zweiter Fund: Testvideo mit einem Referenzbild, jede Naht 24 abweichende
+    Kopien (die ganze erste Bildgruppe). Das erste Halbbild des I-Bildes gibt
+    das Bild davor frei; neutralisiert bleibt ein Ersatzbild liegen und
+    rutscht im zweiten Halbbild auf Referenzindex 0. Fix: keine
+    Neutralisierung bei `max_num_ref_frames == 1`. Nicht gebaut: der
+    allgemeine Fall (größerer DPB, den das I-Bild leert; MMCO 5) — kein
+    Material.
+  - Testvideos (`make_test_video.sh paff_leading`): `…paff_leading_test`
+    (JM, Abstand 24, zwei Referenzbilder, `PList0References=1`,
+    `IntraBottom=1` — die vorlaufenden B-Bilder brauchen das Bild vor dem
+    I-Bild; ohne `IntraBottom` ist das I-Bild kein sauberer Einstieg) und
+    `…paff_leading_1ref_test`. Gates `h264_seam_paff_leading`,
+    `h264_seam_paff_wrap`, `h264_seam_paff_leading_1ref`.
+  - Unverändert: 12 DF1-HD-Schnitte bytegleich zum Bau davor (dort greift
+    die Korrektur nie), Moon Crash 131609–132400 besteht.
+  - Dabei gefunden, offen in `TODO.md`: Absturz beim Neukodieren am
+    Schnittende ohne dekodierte Bilder.
+
 - **PAFF: Parsen vor Vorschau und Schnitt dauerte quadratisch lange** →
   **DONE (2026-12-25, Zweig `perf/paff-merge-linear`)**, Spec
   `docs/superpowers/specs/2026-12-25-paff-merge-linear-design.md`.

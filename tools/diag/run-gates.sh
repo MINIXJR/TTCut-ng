@@ -86,6 +86,8 @@ PRJ264="$CACHE/tux_h264_1080p_progressive_test.ttcut"
 MBAFF="$CACHE/tux_h264_1080i_mbaff_test.264"
 PAFF="$CACHE/tux_h264_1080i_paff_test.264"
 PAFFNI="$CACHE/tux_h264_1080i_paff_nonidr_test.264"
+PAFFLEAD="$CACHE/tux_h264_1080i_paff_leading_test.264"       # leading pictures need the frame before the I picture
+PAFFLEAD1="$CACHE/tux_h264_1080i_paff_leading_1ref_test.264" # one reference frame
 H265="$CACHE/tux_hevc4k_cra_test.265"
 TD="$ROOT/tools/diag/testdata/h264-syntax"
 M2V="$CACHE/tux_mpeg2_576i_pal_test.m2v"
@@ -220,6 +222,9 @@ segshape               tux   600  test_segshape
 h264_seam              tux   600  test_smartcut_seam
 h264_seam_paff         tux   600  test_smartcut_seam
 h264_seam_paff_nonidr  tux   600  test_smartcut_seam
+h264_seam_paff_leading tux   600  test_smartcut_seam
+h264_seam_paff_wrap    tux   600  test_smartcut_seam
+h264_seam_paff_leading_1ref tux 600 test_smartcut_seam
 h264_syntax_golden     tux   300  test_h264_syntax_golden
 acmod_majority         tux   300  test_acmod_majority
 hint_column            tux   300  test_hint_column
@@ -894,6 +899,18 @@ gate_h264_seam_paff() { need "$PAFF"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/te
 # and "illegal short term buffer state" came at every frame_num wrap
 # (spec 2026-12-24-paff-poc-anchor).
 gate_h264_seam_paff_nonidr() { need "$PAFFNI"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFFNI" 92 240 25 injectmap; }
+# PAFF seam with real leading pictures (copy from I 48, B 46/47 behind it in
+# decode order): MMCO neutralization span plus the standin release behind it.
+# The two leading pictures predict from standins and may deviate.
+gate_h264_seam_paff_leading() { need "$PAFFLEAD"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFFLEAD" 44 130 25 injectmap; }
+# The same with the poc_lsb wrap between the last re-encoded frame (58) and the
+# copy keyframe (0): applyPocDomainFix took the wrap for a jump, moved that
+# frame below its predecessors and the decoder dropped a picture (160 of 161).
+gate_h264_seam_paff_wrap() { need "$PAFFLEAD"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFFLEAD" 80 240 25 injectmap; }
+# One reference frame: the I picture's first field releases the frame before
+# it, so no leading picture can need a standin. Neutralizing that command left
+# a standin at reference index 0 of the second field: 24 copied frames wrong.
+gate_h264_seam_paff_leading_1ref() { need "$PAFFLEAD1"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFFLEAD1" 20 110 25 injectmap; }
 # Golden output of the H.264/H.265 bit-stream helpers, recorded with the
 # pre-unification bit layer (docs/superpowers/specs/2026-09-23-bitstream-unification-design.md).
 gate_h264_syntax_golden() {
