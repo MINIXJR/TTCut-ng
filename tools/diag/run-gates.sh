@@ -167,6 +167,7 @@ save_suffix            tux   300  test_save_suffix
 marker_cutpoint        tux   600  test_marker_cutpoint
 quickjump_worker       tux   600  test_quickjump_worker
 duplicate_cut          tux   600  test_duplicate_cut
+cutlist_teardown       tux   600  test_cutlist_teardown
 pool_abort             unit  120  test_pool_abort
 abort_after_finish     unit  120  test_abort_after_finish
 cutlist_minsize        unit  120  test_cutlist_minsize
@@ -225,6 +226,7 @@ h264_seam_paff_nonidr  tux   600  test_smartcut_seam
 h264_seam_paff_leading tux   600  test_smartcut_seam
 h264_seam_paff_wrap    tux   600  test_smartcut_seam
 h264_seam_paff_leading_1ref tux 600 test_smartcut_seam
+h264_seam_paff_tail    tux   600  test_smartcut_seam
 h264_syntax_golden     tux   300  test_h264_syntax_golden
 acmod_majority         tux   300  test_acmod_majority
 hint_column            tux   300  test_hint_column
@@ -520,6 +522,12 @@ case_quickjump_worker_mpeg2() { need "$M2V";  "$TTCUT_DIAG_BIN/test_quickjump_wo
 gate_duplicate_cut() { cases 300 duplicate_cut_beyond duplicate_cut_fits; }
 case_duplicate_cut_beyond() { need "$M2V"; need "$M2VFP"; "$TTCUT_DIAG_BIN/test_duplicate_cut" "$M2V" "$M2VFP" action; }
 case_duplicate_cut_fits()   { need "$M2V"; need "$M2VFP"; "$TTCUT_DIAG_BIN/test_duplicate_cut" "$M2V" "$M2VFP" action fits; }
+# Closing the window with cuts in the list. "moved": a row was moved up before,
+# so teardown takes a row out of the middle of the tree (abort in QList::at).
+gate_cutlist_teardown() { cases 300 cutlist_teardown_moved cutlist_teardown_selected cutlist_teardown_plain; }
+case_cutlist_teardown_moved()    { need "$M2V"; "$TTCUT_DIAG_BIN/test_cutlist_teardown" "$M2V" 1 selected moveup; }
+case_cutlist_teardown_selected() { need "$M2V"; "$TTCUT_DIAG_BIN/test_cutlist_teardown" "$M2V" 3 selected; }
+case_cutlist_teardown_plain()    { need "$M2V"; "$TTCUT_DIAG_BIN/test_cutlist_teardown" "$M2V" -1; }
 gate_pool_abort()            { "$TTCUT_DIAG_BIN/test_pool_abort"; }
 gate_abort_after_finish()    { "$TTCUT_DIAG_BIN/test_abort_after_finish"; }
 gate_cutlist_minsize()       { "$TTCUT_DIAG_BIN/test_cutlist_minsize"; }
@@ -911,6 +919,10 @@ gate_h264_seam_paff_wrap() { need "$PAFFLEAD"; "$D/gate_h264_seam.sh" "$TTCUT_DI
 # it, so no leading picture can need a standin. Neutralizing that command left
 # a standin at reference index 0 of the second field: 24 copied frames wrong.
 gate_h264_seam_paff_leading_1ref() { need "$PAFFLEAD1"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFFLEAD1" 20 110 25 injectmap; }
+# Tail re-encode behind a head re-encode: the decoder reused after a flush
+# returned no frame for the tail (0 of 69 AUs), and the encoder flush then
+# went through a null encoder (SIGSEGV).
+gate_h264_seam_paff_tail() { need "$PAFFLEAD"; "$D/gate_h264_seam.sh" "$TTCUT_DIAG_BIN/test_smartcut_seam" "$PAFFLEAD" 20 110 25 injectmap; }
 # Golden output of the H.264/H.265 bit-stream helpers, recorded with the
 # pre-unification bit layer (docs/superpowers/specs/2026-09-23-bitstream-unification-design.md).
 gate_h264_syntax_golden() {

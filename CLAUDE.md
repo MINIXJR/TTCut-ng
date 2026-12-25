@@ -251,7 +251,7 @@ DVB Recording (TS) → ttcut-demux -e → ES files + .info → TTCut-ng → MKV
 - TTNaluParser: Memory-mapped native H.264/H.265 NAL unit parser
 - TTESSmartCut: Frame-accurate Smart Cut engine
 - Encoder uses `bf=0` (no B-frames) for clean segment transitions; `forced-idr=1` is set for libx264 only (libx265 starts each fresh encode with an IDR without it)
-- Encoder recreated between segments (libx264 lookahead limitation)
+- Encoder and decoder recreated for every re-encoded piece (libx264 lookahead limitation; a flushed decoder returned no frame for the tail of a PAFF cut with two reference frames)
 - GOP detection recognizes both IDR frames and I-slices (Open GOPs)
 - Non-IDR I-frame streams: `analyzeCutPoints()` forces re-encode to produce IDR at segment boundaries
 - B-frame reorder boundary crossing: Case A/B differentiation via `adjustedStreamCopyStart` output parameter

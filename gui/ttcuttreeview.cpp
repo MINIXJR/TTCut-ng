@@ -221,6 +221,11 @@ void TTCutTreeView::onAppendItem(const TTCutItem& item)
  */
 void TTCutTreeView::onRemoveItem(int index)
 {
+  // The entry has already left the data list while its row is still in the
+  // tree. Taking the row out moves the selection, and a selection report
+  // would read the data list by tree row - one past its end when the project
+  // is closed after a row was moved.
+  mAllowSelectionChanged = false;
   delete videoCutList->takeTopLevelItem(index);
   mAllowSelectionChanged = true;
 

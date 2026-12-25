@@ -192,6 +192,25 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
 
 ### Smart Cut (H.264 / H.265)
 
+- **Absturz beim Neukodieren am Schnittende ohne dekodierte Bilder** →
+  **DONE (2026-12-25, Zweig `fix/cutlist-teardown-crash`)**, Spec
+  `docs/superpowers/specs/2026-12-25-two-crashes-design.md`, Belege
+  `$TTCUT_EVIDENCE/2026-12-25-two-crashes/`.
+  - `tux_h264_1080i_paff_leading_test.264`, Schnitte 20–110 und 20–112:
+    SIGSEGV in `avcodec_send_frame` aus `flushEncoder`. Der für das
+    Schnittende wiederverwendete, nur zurückgesetzte Decoder
+    (`avcodec_flush_buffers`) lieferte 0 Bilder aus 69 AUs; ohne Bild wird
+    kein Encoder angelegt.
+  - Ein neu angelegter Decoder liefert 67 Bilder. Warum der zurückgesetzte
+    schweigt, ist NICHT geklärt. Widerlegt: fehlende Recovery-Point-SEI (die
+    Testvideos haben keine SEI), stehengebliebenes `has_b_frames` (Löschen
+    ändert nichts).
+  - Fix: `resetDecoderForSegment` legt den Decoder je Stück neu an;
+    `reencodeFrames` meldet einen Fehler, wenn kein Bild dekodiert wurde
+    (dieser Zweig hat kein eigenes Testvideo mehr).
+  - Gemessen: 20 Schnitte (8 Tux inkl. HEVC 4K, 12 DF1 HD) bytegleich zum
+    Stand davor, Laufzeit gleich. Gate `h264_seam_paff_tail` (91/91).
+
 - **PAFF-Naht: Bildverlust am POC-Überlauf, 24 falsche Bilder bei einem
   Referenzbild; Test mit vorlaufenden Bildern** → **DONE (2026-12-25, Zweig
   `test/paff-seam-leading`)**, Spec
@@ -2123,6 +2142,23 @@ einem Eintrag, gehört der Befund in die betroffene Karte unter
   - Scaling-Investigation: Sweet Spot 4-8 Worker, siehe `project_hevc_search_perf_investigation.md`
 
 ### GUI und Wiedergabe
+
+- **Abbruch beim Schließen des Fensters nach Verschieben einer
+  Schnittlisten-Zeile** → **DONE (2026-12-25, Zweig
+  `fix/cutlist-teardown-crash`)**, Spec
+  `docs/superpowers/specs/2026-12-25-two-crashes-design.md`.
+  - SIGABRT 2026-12-25 12:38, `Q_ASSERT` in `QList<TTCutItem>::at`. Zuerst
+    als „beim Entfernen eines Eintrags" notiert; die Aufrufkette beginnt aber
+    bei `closeEvent → closeProject → TTAVData::clear`.
+  - Beim Leeren verlässt der Eintrag die Datenliste, bevor seine Zeile aus
+    der Anzeige genommen wird. Das Herausnehmen ändert die Markierung, und
+    `onItemSelectionChanged` las `cutItemAt(aktuelle Zeile)` hinter dem Ende
+    der schon kürzeren Liste. Nachgestellt nur nach „Zeile nach oben" (vier
+    Schnitte, Zeile 1 markiert und verschoben); neun andere Kombinationen
+    blieben stabil.
+  - Fix: `TTCutTreeView::onRemoveItem` sperrt die Meldung
+    (`mAllowSelectionChanged`) während des Herausnehmens, wie
+    `onEntryDelete` es schon tat. Gate `cutlist_teardown` (3 Fälle).
 
 - **Logo für TTCut-ng** → **DONE (2026-10-25, branch `feature/logo-redo`,
   commits `caf10ce2`, `031723e1`, `d77ed64c`, merge `adcc21c5`; released in

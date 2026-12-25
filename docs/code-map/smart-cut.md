@@ -291,7 +291,11 @@ picks a segment shape by keyframe/IDR status at the cut-in.
   packet↔frame 1:1 mapping (and therefore `mOutputDisplayOrder`) valid. The
   encoder is recreated per re-encode pass (`resetDecoderForSegment`, once per
   `reencodeFrames` call, tail included) because libx264's lookahead cannot
-  restart after a flush.
+  restart after a flush. The decoder is recreated there too, not flushed: a
+  flushed one returned no frame for the tail of a PAFF cut with two reference
+  frames (gate `h264_seam_paff_tail`). A decode that returns no frame at all
+  fails the cut in `reencodeFrames` — the encoder is set up from the first
+  decoded frame, so there is none to flush.
 
 - **`decodeFramesIntoList` / `runEncodePass` — `av_packet_alloc` failure** —
   an allocation failure calls `setError(...)` and returns `false` from the

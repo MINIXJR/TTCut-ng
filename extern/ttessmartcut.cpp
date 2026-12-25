@@ -1717,6 +1717,14 @@ bool TTESSmartCut::reencodeFrames(QFile& outFile, int startFrame, int endFrame,
 
     if (!decodeFramesIntoList(ctx)) return false;
 
+    // Without a decoded frame there is no encoder either (it is set up from
+    // the first frame), and nothing below may touch it.
+    if (ctx.allDecodedFrames.isEmpty()) {
+        setError(QString("Decoder returned no frame for the re-encode range %1-%2")
+                     .arg(ctx.decodeStart).arg(ctx.decodeEnd));
+        return false;
+    }
+
     // ---- Display-order to AU-index mapping (unified PAFF + non-PAFF) ----
     selectFramesByDisplayOrder(ctx);
 
@@ -1905,24 +1913,22 @@ bool TTESSmartCut::computeDecodeRange(ReencodeContext& ctx)
 }
 
 // ----------------------------------------------------------------------------
-// Reset decoder (flush after EOF state) and recreate encoder. Called once
-// per segment because libx264's lookahead thread can't be restarted after
-// a previous segment's flush.
+// Fresh decoder and fresh encoder for every re-encoded piece. The encoder
+// because libx264's lookahead thread can't be restarted after a flush. The
+// decoder because a flushed one (avcodec_flush_buffers) returned no frame at
+// all for the tail of a PAFF cut with two reference frames (0 of 69 AUs,
+// measured 2026-12-25; a fresh one returns 67). Output of 20 other cuts is
+// byte-identical either way.
 // ----------------------------------------------------------------------------
 bool TTESSmartCut::resetDecoderForSegment(ReencodeContext& /*ctx*/)
 {
-    // Setup decoder if needed
-    if (!mDecoder) {
-        if (!setupDecoder()) {
-            return false;
-        }
-    } else {
-        // Reset decoder state for new segment
-        // After a previous segment's flush, decoder is in EOF state
-        // avcodec_flush_buffers resets it to accept new input
-        avcodec_flush_buffers(mDecoder);
+    if (mDecoder) {
+        freeDecoder();
         if (TTSettings::instance()->logSmartCut())
-            qDebug() << "      Decoder reset for new segment";
+            qDebug() << "      Decoder recreated for new segment";
+    }
+    if (!setupDecoder()) {
+        return false;
     }
 
     // For multi-segment handling: libx264's lookahead thread can't be restarted
