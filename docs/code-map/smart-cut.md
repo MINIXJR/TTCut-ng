@@ -1,5 +1,5 @@
 ---
-base_commit: bd58b3aaba8681297b35400b2b2a912bd194622e
+base_commit: 09150c346cc9c93d5ceef240b93d69a8f4bbae8b
 last_verified: 2026-12-25
 sources:
   - common/ttexception.cpp

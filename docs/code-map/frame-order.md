@@ -1,6 +1,6 @@
 ---
-base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
-last_verified: 2026-11-29
+base_commit: 09150c346cc9c93d5ceef240b93d69a8f4bbae8b
+last_verified: 2026-12-25
 sources:
   - gui/ttcurrentframe.cpp
   - gui/ttframepositiontext.h
@@ -408,17 +408,19 @@ monotonically across the seam instead of interleaving it (the original bug,
 anchoring on the copy-start/keyframe POC directly, let the encoder's last
 POCs land above/collide with the leading Bs — confirmed via `h264_analyze`
 in spec `docs/superpowers/specs/2026-07-03-poc-anchor-min-display-design.md`,
-which also documents that the EOS NAL preceding the copy-start AU is observed
-to be packetized together with (swallowed into) the following copy-I packet
-by the playback-side demuxer, so its DPB-flush has no effect there — making
-correct POC *values* across the seam necessary regardless of the EOS).
+which also documents that the EOS NAL preceding the copy-start AU has no
+DPB-flush effect there; ffmpeg's H.264 decoder ignores that NAL altogether,
+measured 2026-12-24 — making correct POC *values* across the seam necessary
+regardless of the EOS).
 The bridgeability CLASSIFICATION deliberately stays on the copy-start
 (keyframe) AU's own POC only (in `processSegment`) — widening it to
 the min-display POC would flag benign leading-B seams that the standard
 (non-unification) path already bridges correctly (full-scan gate: 0
-output-order violations, per the `88445b3` commit message). PAFF keeps the
-pre-existing linear POC numbering (`mSpsUnificationPocAnchor = -1`) —
-byte-identical output, unaffected by this fix.
+output-order violations, per the `88445b3` commit message). PAFF uses the
+same anchor when the copy starts at a non-IDR keyframe; with an IDR copy
+start it keeps the linear numbering (`mSpsUnificationPocAnchor = -1`). While
+the anchor is set, `applyPocDomainFix()` is skipped: it compares without the
+`poc_lsb` wrap and took the wrap at the seam for a jump (`smart-cut.md`).
 
 > Both fixes address the same class of decode-vs-display divergence this map
 > otherwise tracks for TTCut-ng's own navigation/cut-index systems

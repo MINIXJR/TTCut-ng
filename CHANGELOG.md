@@ -2,6 +2,32 @@
 
 All notable changes to TTCut-ng are documented in this file.
 
+## v0.88.2 (2026-12-25)
+
+**H.264 PAFF: clean pictures behind the cut-in**
+
+### Fixed
+- **Picture errors and stutter behind a cut-in on H.264 PAFF recordings**
+  (1080i with separately coded fields, e.g. DF1 HD). Behind the
+  re-encoded frames of a cut-in, copied frames could differ from the source
+  until a later keyframe, appear out of order or be missing. On 12 cuts of
+  three DF1 HD recordings the copied frames now match the source, except up
+  to three per cut at the seam itself, which are nearly identical
+  (SSIM 0.995 or higher).
+- **Crash when closing the window after a cut had been moved up in the cut
+  list.**
+- **Crash while re-encoding a cut-out when the decoder returned no frame.**
+  Seen on a generated PAFF test video only. Such a cut now succeeds; if a
+  decoder ever returns nothing, the cut fails with a message.
+- **Build with FFmpeg 6.0**, which failed on two frame flags that came with
+  6.1.
+- **Shortcut help for Ctrl+G** describes what it opens: the time warp dialog
+  with keyframe thumbnails.
+
+### Changed
+- **Preview and cut of long PAFF recordings start sooner.** Reading a 3.4 GB
+  recording before the first cut takes 4.3 s instead of 31.8 s.
+
 ## v0.88.1 (2026-12-06)
 
 **ttcut-demux: audio at VDR file boundaries and behind damage**

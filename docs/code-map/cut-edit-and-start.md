@@ -1,5 +1,5 @@
 ---
-base_commit: 6ddc7869c1d16fa34f63e2e3d2bd422f562bb22f
+base_commit: 09150c346cc9c93d5ceef240b93d69a8f4bbae8b
 last_verified: 2026-11-07
 sources:
   - gui/ttcutframenavigation.h

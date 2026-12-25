@@ -1,5 +1,5 @@
 ---
-base_commit: 8d12a06237989657b31436ab6a0ed016ad583e55
+base_commit: 09150c346cc9c93d5ceef240b93d69a8f4bbae8b
 last_verified: 2026-12-06
 sources:
   - build-package.sh

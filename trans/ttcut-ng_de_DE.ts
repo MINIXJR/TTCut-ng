@@ -4069,174 +4069,174 @@ Ausgabedatei:
         <translation>Audio-Drift wird bei der Vorschau berechnet (erste Audiospur)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="697"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="702"/>
         <source>Burst start+end</source>
         <translation>Burst Anfang+Ende</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="699"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="704"/>
         <source>Burst end</source>
         <translation>Burst Ende</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="701"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="706"/>
         <source>Burst start</source>
         <translation>Burst Anfang</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="704"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="709"/>
         <source>Audio burst at end: %1 dB (context: %2 dB)</source>
         <translation>Audio-Burst am Ende: %1 dB (Kontext: %2 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="707"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="712"/>
         <source>Audio burst at start: %1 dB (context: %2 dB)</source>
         <translation>Audio-Burst am Anfang: %1 dB (Kontext: %2 dB)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="733"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="738"/>
         <source>Aspect start+end</source>
         <translation>Format Anfang+Ende</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="735"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="740"/>
         <source>Aspect start</source>
         <translation>Format Anfang</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="737"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="742"/>
         <source>Aspect end</source>
         <translation>Format Ende</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="740"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="745"/>
         <source>Starts in %1, the cut is %2 from frame %3 (+%4)</source>
         <translation>Beginnt in %1, der Schnitt ist ab Frame %3 %2 (+%4)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="746"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="751"/>
         <source>Ends in %1, the cut is %2 up to frame %3 (-%4)</source>
         <translation>Endet in %1, der Schnitt ist bis Frame %3 %2 (-%4)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="792"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="797"/>
         <source>AC3 start+end</source>
         <translation>AC3 Anfang+Ende</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="794"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="799"/>
         <source>AC3 start</source>
         <translation>AC3 Anfang</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="796"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="801"/>
         <source>AC3 end</source>
         <translation>AC3 Ende</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="800"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="805"/>
         <source>Audio format change at start: %1 → %2</source>
         <translation>Audioformatwechsel am Anfang: %1 → %2</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="804"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="809"/>
         <source>Audio format change at end: %1 → %2</source>
         <translation>Audioformatwechsel am Ende: %1 → %2</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="808"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="813"/>
         <source>
 (Will be normalized during cut)</source>
         <translation>
 (Wird beim Schnitt normalisiert)</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="830"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="835"/>
         <source>Move &amp;up</source>
         <translation>Nach &amp;oben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="830"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="835"/>
         <source>Move selected cut one position upward</source>
         <translation>Verschiebt den ausgewählten Eintrag eine Position nach oben</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="833"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="838"/>
         <source>&amp;Delete</source>
         <translation>&amp;Entfernen</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="833"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="838"/>
         <source>Remove selected cut from list</source>
         <translation>Entfernt den ausgewählten Eintrag aus der Liste</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="840"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="845"/>
         <source>Duplicate Cut</source>
         <translation>Schnitt duplizieren</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="840"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="845"/>
         <source>Duplicate the selected cut</source>
         <translation>Dupliziert den ausgewählten Schnittpunkt</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="843"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="848"/>
         <source>Move d&amp;own</source>
         <translation>Nach &amp;unten</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="843"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="848"/>
         <source>Move selected cut one position downward</source>
         <translation>Verschiebt den ausgewählten Eintrag eine Position nach unten</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="846"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="851"/>
         <source>Edit &amp;cut</source>
         <translation>Schnitt &amp;bearbeiten</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="846"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="851"/>
         <source>Edit selected cut</source>
         <translation>Öffnet den ausgewählten Schnitt zum Bearbeiten</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="849"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="854"/>
         <source>Preview cut</source>
         <translation>Vorschau</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="849"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="854"/>
         <source>Preview selected cut</source>
         <translation>Vorschau des ausgewählten Schnittpunktes</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="852"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="857"/>
         <source>Cut selected entries</source>
         <translation>Auswahl schneiden</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="852"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="857"/>
         <source>Cut the selected entries</source>
         <translation>Schneidet nur die ausgewählten Einträge</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="855"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="860"/>
         <source>Goto Cut-In</source>
         <translation>Gehe zu Cut-In</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="855"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="860"/>
         <source>Goto selected cut-in position</source>
         <translation>Zeigt die Cut-In Position des ausgewählten Eintrags an</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="858"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="863"/>
         <source>Goto Cut-Out</source>
         <translation>Gehe zu Cut-Out</translation>
     </message>
     <message>
-        <location filename="../gui/ttcuttreeview.cpp" line="858"/>
+        <location filename="../gui/ttcuttreeview.cpp" line="863"/>
         <source>Goto selected cut-out position</source>
         <translation>Zeigt die Cut-Out Position des ausgewählten Eintrags an</translation>
     </message>
@@ -4267,34 +4267,34 @@ Ausgabedatei:
 <context>
     <name>TTESSmartCut</name>
     <message>
-        <location filename="../extern/ttessmartcut.cpp" line="227"/>
+        <location filename="../extern/ttessmartcut.cpp" line="228"/>
         <source>Parsing ES file...</source>
         <translation>ES-Datei analysieren...</translation>
     </message>
     <message>
-        <location filename="../extern/ttessmartcut.cpp" line="700"/>
+        <location filename="../extern/ttessmartcut.cpp" line="701"/>
         <source>Cut complete</source>
         <translation>Schnitt abgeschlossen</translation>
     </message>
     <message>
-        <location filename="../extern/ttessmartcut.cpp" line="998"/>
+        <location filename="../extern/ttessmartcut.cpp" line="1011"/>
         <source>Seam at frame %1: RASL preservation not possible (%2) - using standard seam (short freeze)</source>
         <translation>Naht bei Frame %1: RASL-Erhalt nicht möglich (%2) – Standardnaht wird verwendet (kurzes Standbild)</translation>
     </message>
     <message>
-        <location filename="../extern/ttessmartcut.cpp" line="1256"/>
+        <location filename="../extern/ttessmartcut.cpp" line="1269"/>
         <source>Seam at frame %1: RASL preservation aborted (%2) - using standard seam (short freeze)</source>
         <translation>Naht bei Frame %1: RASL-Erhalt abgebrochen (%2) – Standardnaht wird verwendet (kurzes Standbild)</translation>
     </message>
     <message>
-        <location filename="../extern/ttessmartcut.cpp" line="1549"/>
-        <location filename="../extern/ttessmartcut.cpp" line="1621"/>
-        <location filename="../extern/ttessmartcut.cpp" line="1728"/>
+        <location filename="../extern/ttessmartcut.cpp" line="1601"/>
+        <location filename="../extern/ttessmartcut.cpp" line="1688"/>
+        <location filename="../extern/ttessmartcut.cpp" line="1803"/>
         <source>Processing segment %1/%2</source>
         <translation>Segment %1/%2 verarbeiten</translation>
     </message>
     <message>
-        <location filename="../extern/ttessmartcut.cpp" line="2885"/>
+        <location filename="../extern/ttessmartcut.cpp" line="2959"/>
         <source>Encoding segment %1/%2...</source>
         <translation>Kodiere Segment %1/%2...</translation>
     </message>

@@ -1,5 +1,5 @@
 ---
-base_commit: dda9cd75878754fe264e64c82b94a4d072899691
+base_commit: 09150c346cc9c93d5ceef240b93d69a8f4bbae8b
 last_verified: 2026-11-28
 sources:
   - extern/ttaudiocutter.cpp
